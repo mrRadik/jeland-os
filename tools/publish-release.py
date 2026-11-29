@@ -24,12 +24,16 @@ def main():
     parser.add_argument('--publish',action='store_true')
     args=parser.parse_args();folder=args.directory.resolve()
     manifest=json.loads((folder/'jelandos-update.json').read_text('utf-8-sig'))
+    channel=manifest.get('channel','stable')
+    if channel not in ('stable','beta','diagnostic'):raise ValueError('Unknown update channel')
+    prerelease=channel!='stable'
     version=manifest['versionName'];tag='v'+version
     if manifest['applicationId']!='ru.jeland.os' or len(args.commit)!=40:raise ValueError('Unexpected package or commit')
     apk=folder/manifest['apkName']
     if apk.name!=f'JelandOS-{version}.apk' or apk.stat().st_size!=manifest['size'] or digest(apk)!=manifest['sha256']:
         raise ValueError('APK does not match its update manifest')
-    files=[apk,folder/'jelandos-update.json',folder/'JelandOS-Windows-Installer.zip',folder/'JelandOS-Strelka-setup.zip',folder/'SHA256SUMS.txt',folder/'LICENSE',folder/'THIRD_PARTY_NOTICES.md']
+    files=[apk,folder/'jelandos-update.json',folder/'SHA256SUMS.txt',folder/'LICENSE',folder/'THIRD_PARTY_NOTICES.md']
+    if not prerelease:files.extend([folder/'JelandOS-Windows-Installer.zip',folder/'JelandOS-Strelka-setup.zip'])
     expected={path.name:(path.stat().st_size,digest(path)) for path in files}
     credential_reply=subprocess.run(['git','-c','credential.interactive=false','credential','fill'],
         input='protocol=https\nhost=github.com\n\n',capture_output=True,text=True,timeout=30,
@@ -45,13 +49,14 @@ def main():
     if repo['full_name'].lower()!=REPO.lower() or not repo.get('permissions',{}).get('push'):raise RuntimeError('Repository write access unavailable')
     if api('GET','/branches/'+quote(args.branch,safe=''))['commit']['sha']!=args.commit:raise ValueError('Remote release branch differs from the validated commit')
     if not args.publish:
-        print(json.dumps({'ready':True,'tag':tag,'commit':args.commit,'assets':expected}));return
+        print(json.dumps({'ready':True,'tag':tag,'channel':channel,'commit':args.commit,'assets':expected}));return
     try:release=api('GET','/releases/tags/'+tag)
     except HTTPError as error:
         if error.code!=404:raise
         release=api('POST','/releases',{'tag_name':tag,'target_commitish':args.commit,'name':'Jeland OS '+version,
-            'body':(folder/'release-notes.md').read_text('utf-8'),'draft':True,'prerelease':False})
+            'body':(folder/'release-notes.md').read_text('utf-8'),'draft':True,'prerelease':prerelease})
         print('Created draft',release['id'],flush=True)
+    if release['prerelease']!=prerelease:raise ValueError('Existing GitHub release is in a different channel')
     upload=urlsplit(release['upload_url'].split('{',1)[0])
     if upload.scheme!='https' or upload.hostname!='uploads.github.com' or not upload.path.startswith('/repos/'+REPO+'/releases/'):
         raise ValueError('Unexpected GitHub upload endpoint')
@@ -77,9 +82,12 @@ def main():
     verified=api('GET','/releases/'+str(release['id']))
     actual={asset['name']:(asset['size'],asset.get('digest')) for asset in verified['assets']}
     if any(actual.get(name)!=(size,'sha256:'+sha) for name,(size,sha) in expected.items()):raise RuntimeError('Draft asset verification failed')
-    if verified['draft']:verified=api('PATCH','/releases/'+str(release['id']),{'draft':False,'prerelease':False,'make_latest':'true'})
-    latest=api('GET','/releases/latest')
-    if latest['tag_name']!=tag or latest['draft']:raise RuntimeError('Latest release is not the prepared version')
-    print(json.dumps({'url':verified['html_url'],'tag':tag,'commit':args.commit,'assets_verified':len(expected),'latest':True}),flush=True)
+    if verified['draft']:
+        verified=api('PATCH','/releases/'+str(release['id']),{'draft':False,'prerelease':prerelease,'make_latest':'false' if prerelease else 'true'})
+    if verified['draft'] or verified['prerelease']!=prerelease:raise RuntimeError('Release publication was not confirmed')
+    if not prerelease:
+        latest=api('GET','/releases/latest')
+        if latest['tag_name']!=tag or latest['draft']:raise RuntimeError('Latest release is not the prepared version')
+    print(json.dumps({'url':verified['html_url'],'tag':tag,'channel':channel,'commit':args.commit,'assets_verified':len(expected),'latest':not prerelease}),flush=True)
 
 if __name__=='__main__':main()

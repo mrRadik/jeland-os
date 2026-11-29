@@ -3,11 +3,17 @@ package ru.jeland.os.core
 import java.net.URI
 
 data class UpdateAsset(val name:String,val url:String,val size:Long)
+enum class AppUpdateChannel { STABLE, BETA, DIAGNOSTIC;
+    fun enabled(receiveBeta:Boolean)=this==STABLE||receiveBeta
+}
 data class AppUpdateManifest(
     val schema:Int,val applicationId:String,val versionCode:Long,val versionName:String,
     val minSdk:Int,val apkName:String,val size:Long,val sha256:String,
 )
-data class AppUpdateCandidate(val manifest:AppUpdateManifest,val apk:UpdateAsset,val releaseTag:String,val releaseNotes:String="")
+data class AppUpdateCandidate(val manifest:AppUpdateManifest,val apk:UpdateAsset,val releaseTag:String,val releaseNotes:String="",
+    val channel:AppUpdateChannel=AppUpdateChannel.STABLE) {
+    fun isAvailable(installedVersion:Long,receiveBeta:Boolean)=channel.enabled(receiveBeta)&&manifest.versionCode>installedVersion
+}
 data class UpdateApkIdentity(val applicationId:String,val versionCode:Long,val versionName:String?,val minSdk:Int,val signers:Set<String>)
 
 /** A phone hotspot is Wi-Fi even when Android marks it as metered. */
@@ -19,7 +25,8 @@ data class UpdateNetworkState(val internet:Boolean,val wifi:Boolean,val unmetere
 /** No access token, arbitrary update URL, version-name ordering or implicit APK selection. */
 object AppUpdatePolicy {
     const val REPOSITORY="mrRadik/jeland-os"
-    const val API="https://api.github.com/repos/$REPOSITORY/releases/latest"
+    const val RELEASES_API="https://api.github.com/repos/$REPOSITORY/releases"
+    const val API="$RELEASES_API/latest"
     const val MANIFEST="jelandos-update.json"
     const val APPLICATION_ID="ru.jeland.os"
     const val MAX_APK_BYTES=512L*1024*1024
@@ -39,13 +46,14 @@ object AppUpdatePolicy {
             u.path.startsWith("/$REPOSITORY/releases/download/")&&u.path.substringAfterLast('/')==filename&&
             u.path.split('/').none {it=="."||it==".."}&&u.path.substringAfter("/releases/download/").count {it=='/'}==1
     }.getOrDefault(false)
-    fun candidate(m:AppUpdateManifest,assets:List<UpdateAsset>,tag:String,manifestUrl:String,notes:String=""):AppUpdateCandidate {
+    fun candidate(m:AppUpdateManifest,assets:List<UpdateAsset>,tag:String,manifestUrl:String,notes:String="",
+        channel:AppUpdateChannel=AppUpdateChannel.STABLE):AppUpdateCandidate {
         validate(m)
         require(tag.isNotBlank()&&tag.length<=200&&releaseUrl(manifestUrl,MANIFEST)){"Некорректный релиз"}
         val apk=assets.singleOrNull {it.name==m.apkName}?:error("В релизе нет единственного APK из описания")
         require(apk.size==m.size&&releaseUrl(apk.url,m.apkName)){"APK не соответствует описанию"}
         require(URI(apk.url).rawPath.substringBeforeLast('/')==URI(manifestUrl).rawPath.substringBeforeLast('/')){"Файлы из разных релизов"}
-        return AppUpdateCandidate(m,apk,tag,notes.replace("\u0000","").take(12000))
+        return AppUpdateCandidate(m,apk,tag,notes.replace("\u0000","").take(12000),channel)
     }
     fun requireInstallable(m:AppUpdateManifest,installed:UpdateApkIdentity,apk:UpdateApkIdentity,sdk:Int) {
         validate(m)

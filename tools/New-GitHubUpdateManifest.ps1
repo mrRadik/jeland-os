@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory=$true)][string]$ApkPath,
     [string]$AaptPath,
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+    [ValidateSet('stable','beta','diagnostic')][string]$Channel='stable'
 )
 $ErrorActionPreference='Stop'
 # Prepares release metadata from an EXISTING APK. Does not build, sign, upload or publish anything.
@@ -30,7 +31,8 @@ if (-not $OutputDirectory) { $OutputDirectory=[IO.Path]::GetDirectoryName($apk) 
 $output=(Resolve-Path -LiteralPath $OutputDirectory).Path
 $manifest=Join-Path $output 'jelandos-update.json'
 $data=[ordered]@{schema=1;applicationId=$appId;versionCode=$code;versionName=$version;minSdk=$minSdk;apkName=$name;size=$size;sha256=$sha}
+$data.channel=$Channel
 [IO.File]::WriteAllText($manifest,($data | ConvertTo-Json),[Text.UTF8Encoding]::new($false))
 Write-Host "Готово: $manifest"
-Write-Host "В один публичный стабильный GitHub Release mrRadik/jeland-os загрузи $name и jelandos-update.json."
+Write-Host "Загрузи $name и jelandos-update.json в один публичный выпуск mrRadik/jeland-os (канал $Channel)."
 Write-Host 'Ничего не опубликовано. APK должен иметь ту же подпись, что установленное приложение.'

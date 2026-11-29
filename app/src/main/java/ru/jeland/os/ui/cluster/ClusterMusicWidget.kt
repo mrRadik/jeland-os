@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 internal data class ClusterMusicBounds(val left:Float,val top:Float,val width:Float,val height:Float)
 internal fun clusterMusicBounds(design:ClusterDesign):ClusterMusicBounds?=when(design) {
     ClusterDesign.CLASSIC->ClusterMusicBounds(752f,616f,544f,56f)
-    ClusterDesign.SPORT->ClusterMusicBounds(220f,542f,456f,56f)
+    ClusterDesign.SPORT->ClusterMusicBounds(764f,ClusterGeometry.SPORT_TRIP_TITLE_TOP,520f,52f)
     ClusterDesign.NAVIGATION->ClusterMusicBounds(656f,606f,736f,56f)
     ClusterDesign.ORIGINAL->null
 }

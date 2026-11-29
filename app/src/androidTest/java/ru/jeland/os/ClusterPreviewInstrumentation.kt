@@ -18,6 +18,32 @@ import kotlin.math.roundToInt
 
 class ClusterPreviewInstrumentation {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+    @Test fun clusterSelfTestShowsIconsAndSampleNotificationThenCloses() {
+        assumeTrue(BuildConfig.LOCAL_DEMO)
+        val app=(ui.activity.application as JelandApplication).container
+        ui.runOnIdle {app.firstRun.finish()}
+        val before=app.clusterProjection.applied.value
+        ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+        ui.onNodeWithTag("open-cluster-diagnostics").performScrollTo().performClick()
+        ui.onNodeWithTag("cluster-diagnostics-icons").assertIsDisplayed()
+        val panel=ui.onNodeWithTag("cluster-artwork").captureToImage().asAndroidBitmap()
+        val hasPositionLamp=(84*panel.width/2048 until 144*panel.width/2048).any {x->
+            (14*panel.height/768 until 74*panel.height/768).any {y->
+                val pixel=panel.getPixel(x,y)
+                android.graphics.Color.green(pixel)>150&&android.graphics.Color.red(pixel)<105&&android.graphics.Color.blue(pixel)<110
+            }
+        }
+        assertTrue("The dashboard artwork must show its position lamp",hasPositionLamp)
+        val folder=File(ui.activity.getExternalFilesDir(null),"qa-cluster-self-test").apply {mkdirs()}
+        File(folder,"panel-indicators.png").outputStream().use {panel.compress(Bitmap.CompressFormat.PNG,100,it)}
+        ui.waitUntil(4_000){ui.onAllNodesWithTag("cluster-self-test-phase-1").fetchSemanticsNodes().isNotEmpty()}
+        ui.waitUntil(5_000){ui.onAllNodesWithTag("cluster-self-test-phase-2").fetchSemanticsNodes().isNotEmpty()}
+        ui.onNodeWithTag("cluster-road-alert",useUnmergedTree=true)
+            .assertContentDescriptionContains("Камера 60 км/ч",substring=true)
+        ui.waitUntil(3_000){ui.onAllNodesWithTag("cluster-indicator-diagnostics").fetchSemanticsNodes().isEmpty()}
+        ui.onNodeWithTag("open-cluster-diagnostics").assertExists()
+        ui.runOnIdle {assertEquals(before,app.clusterProjection.applied.value)}
+    }
     @Test fun previewHasExplicitOutputButtonsAndDoesNotApplySelection() {
         assumeTrue(BuildConfig.LOCAL_DEMO)
         val app=(ui.activity.application as JelandApplication).container

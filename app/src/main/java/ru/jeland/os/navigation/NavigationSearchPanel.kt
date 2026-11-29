@@ -126,7 +126,9 @@ import ru.jeland.os.ui.theme.JIcons
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                   Column(Modifier.weight(1f).clickable {places?.rememberSelection(value.text,place);onChoose(place)}.padding(vertical=10.dp).testTag("navigation-result-$index")) {
                     Text(place.name,color=c.text,fontSize=Jeland.type.secondary)
-                    Text(place.searchSubtitle,color=c.muted,fontSize=Jeland.type.footnote,modifier=Modifier.testTag("navigation-result-locality-$index"))
+                    val distance=place.distanceMetres?.let {ru.jeland.os.localization.localized(distanceLabel(it))}
+                    Text(listOfNotNull(ru.jeland.os.localization.localized(place.searchSubtitle),distance).joinToString(" · "),
+                        color=c.muted,fontSize=Jeland.type.footnote,modifier=Modifier.testTag("navigation-result-locality-$index"))
                   }
                   if(places!=null) {
                     val favorite=favorites.firstOrNull {it.id==navigationPlaceKey(place)}

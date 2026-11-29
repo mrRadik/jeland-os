@@ -33,6 +33,17 @@ class ClusterStartupInstrumentation {
         try {
             for(design in listOf(ClusterDesign.CLASSIC,ClusterDesign.SPORT,ClusterDesign.NAVIGATION)) {
                 val normal=frame(design,1600)
+                if(design==ClusterDesign.SPORT) {
+                    val raised=Bitmap.createBitmap(1920,720,Bitmap.Config.ARGB_8888)
+                    renderer.draw(Canvas(raised),panel.copy(rpm=5_200.0),design,true,"20:35",labels,90f,5_200f)
+                    assertFalse("The analog tachometer must respond to RPM",normal.sameAs(raised))
+                    val dial=ClusterGeometry.dials(design).single()
+                    val cx=(dial.x*1920/2048).roundToInt()
+                    val cy=(dial.y*720/768).roundToInt()
+                    for(y in cy-17..cy+74)for(x in cx-65..cx+65)
+                        assertEquals("RPM must not change the central numeric readout",normal.getPixel(x,y),raised.getPixel(x,y))
+                    raised.recycle()
+                }
                 for(age in listOf(0L,650L,1200L)) {
                     val image=frame(design,age)
                     var changed=0

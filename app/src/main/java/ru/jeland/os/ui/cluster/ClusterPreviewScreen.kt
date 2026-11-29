@@ -54,10 +54,28 @@ import ru.jeland.os.ui.theme.*
 import java.util.Date
 
 @Composable internal fun ClusterDesignSettings(state:UiState,model:MainViewModel,onPreview:()->Unit) {
+    val projection=model.dependencies.clusterProjection
+    val selfTest by projection.selfTest.collectAsStateWithLifecycle()
+    val output by projection.applied.collectAsStateWithLifecycle()
     Panel(Modifier.fillMaxWidth().testTag("cluster-settings")) {
         Row(Modifier.fillMaxWidth().padding(22.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f)){SectionTitle("Приборная панель",state.preferences.clusterDesign.title)}
             Control("Настроить",Modifier.testTag("open-cluster-preview"),onClick=onPreview)
+            Control("Диагностика ПП",Modifier.testTag("open-cluster-diagnostics")) {
+                val now=SystemClock.elapsedRealtime()
+                val health=state.car.clusterNativeFeedHealth(now)
+                val panel=ClusterPanelState.from(state,null,null,now)
+                val parked=state.car.demo||(health.gaugePackets&&health.warningPackets&&
+                    state.car.clusterTelemetry.interruptedAtMillis==null&&panel.canProjectSelfTest())
+                projection.startSelfTest(parked)
+            }
+        }
+    }
+    selfTest?.let {request->
+        Dialog(onDismissRequest=projection::cancelSelfTest,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+            val design=(output?.design?:state.preferences.clusterDesign).takeUnless {it==ClusterDesign.ORIGINAL}?:ClusterDesign.CLASSIC
+            ClusterSelfTestArtwork(request,design,state.dark,output?.accent?:state.preferences.clusterAccent,
+                Modifier.padding(12.dp).widthIn(max=1040.dp).fillMaxWidth().fillMaxHeight(.90f))
         }
     }
 }
@@ -103,7 +121,7 @@ import java.util.Date
             while(true){elapsed=SystemClock.elapsedRealtime();clock=android.text.format.DateFormat.getTimeFormat(context).format(Date());delay(1000)}
         }
     }
-    val panel=rememberClusterPanelSnapshot(state,trips.current,trips.speed,elapsed)
+    val panel=rememberClusterPanelSnapshot(state,trips.current,trips.speed,elapsed,sharedCache=model.dependencies.clusterReadouts)
     val design=state.preferences.clusterDesign
     var expanded by rememberSaveable {mutableStateOf(false)}
     val c=Jeland.colors
@@ -240,7 +258,8 @@ import java.util.Date
             val native=canvas.nativeCanvas
             native.save();native.scale(size.width/1920f,size.height/720f)
             renderer.draw(native,panel,design,dark,clock,labels,if(panel.speed==null)null else speed,if(panel.rpm==null)null else rpm,miniature,accent,beltVisible,
-                startupElapsed?.let {ClusterStartupSweep.sample(it,speed,rpm)},includeMessage=false,roadAlert=if(miniature)null else roadAlert,navigationMode=navigationMode)
+                startupElapsed?.takeIf {panel.connection==ClusterConnection.LIVE}?.let {ClusterStartupSweep.sample(it,speed,rpm)},
+                includeMessage=false,roadAlert=if(miniature)null else roadAlert,navigationMode=navigationMode)
             native.restore()
         }
     }
@@ -257,6 +276,25 @@ import java.util.Date
                     .semantics {contentDescription="${nav.distanceToManeuver} ${labels.metres}; ${nav.street}"})
             }
             content()
+            if(!miniature) {
+                val cold=panel.coolantCondition==ClusterCoolantCondition.COLD
+                val coldNotice=localized("Двигатель холодный")
+                val connectionNotice=when(panel.connection) {
+                    ClusterConnection.LIVE->null
+                    ClusterConnection.STALE->localized("Нет связи · данные устарели")
+                    ClusterConnection.LOST->localized("Нет связи с приборной панелью")
+                }
+                if(cold||connectionNotice!=null)Canvas(Modifier.matchParentSize().testTag("cluster-readout-notices")
+                    .semantics {contentDescription=listOfNotNull(coldNotice.takeIf {cold},connectionNotice).joinToString(". ")}) {
+                    drawIntoCanvas {canvas->
+                        val native=canvas.nativeCanvas
+                        native.save();native.scale(size.width/1920f,size.height/720f)
+                        if(cold)renderer.drawReadoutNotice(native,coldNotice,dark,design,cold=true)
+                        connectionNotice?.let {renderer.drawReadoutNotice(native,it,dark,design,cold=false)}
+                        native.restore()
+                    }
+                }
+            }
             Canvas(Modifier.matchParentSize().testTag("cluster-warning-overlay")) {
                 drawIntoCanvas {canvas->
                     val native=canvas.nativeCanvas;native.save();native.scale(size.width/1920f,size.height/720f)
@@ -300,8 +338,8 @@ import java.util.Date
     val color=Color(if(dark)0xFFF5FAFF else 0xFF0D1D2A)
     val outside=panel.outside?.let {
         String.format(java.util.Locale.getDefault(),if(it%1.0==0.0)"%.0f °C"else"%.1f °C",it)
-    }?:"— °C"
-    for((index,item) in listOf(Triple(818f,clock,37f),Triple(1024f,panel.gear?:"—",52f),Triple(1230f,outside,33f)).withIndex()) {
+    }?:localized("Н/Д")
+    for((index,item) in listOf(Triple(818f,clock,37f),Triple(1024f,panel.gear?:localized("Н/Д"),if(panel.gear==null)30f else 52f),Triple(1230f,outside,33f)).withIndex()) {
         Box(Modifier.offset(x=maxWidth*((item.first-80f)/2048f),y=maxHeight*(ClusterHeaderLayout.TOP/768f))
             .width(maxWidth*(160f/2048f)).height(maxHeight*((ClusterHeaderLayout.BOTTOM-ClusterHeaderLayout.TOP)/768f)),contentAlignment=Alignment.Center) {
             CompositionLocalProvider(LocalDensity provides Density(density.density*scale,fontScale=1f)) {

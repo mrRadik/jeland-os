@@ -8,36 +8,61 @@ import java.util.UUID
  * First attachment can confirm an already running engine; the durable cycle ID prevents replay.
  */
 class AutomationEngineStartGate(private val store:SettingsStore) {
-    private fun persist(value:String) {
-        if(store is DurableSettingsStore)store.putDurable(ACTIVE,value)else store.put(ACTIVE,value)
+    private fun persist(key:String,value:String) {
+        if(store is DurableSettingsStore)store.putDurable(key,value)else store.put(key,value)
     }
-    var cycleId=store.string(ACTIVE,"").takeIf {it.isNotBlank()};private set
+    private val storedCycle=store.string(ACTIVE,"")
+    var cycleId=storedCycle.substringBefore('|').takeIf {it.isNotBlank()};private set
+    private var cycleEngineOffMillis=storedCycle.substringAfter('|',"").toLongOrNull()?.takeIf {it>=0}
+    private var lastStopWall=store.string(STOPPED_AT,"").toLongOrNull()
+    private var sawRunning=false
     private var last:Long?=null
     private var since:Long?=null
+    private var startWall:Long?=null
     private var stoppedSince:Long?=null
-    fun interrupted(){last=null;since=null;stoppedSince=null}
-    fun vehicleSlept(){persist("");cycleId=null;interrupted()}
-    fun sample(engine:Int?,power:Int?,at:Long,now:Long,enabled:Boolean=true):String? {
+    fun interrupted(){last=null;since=null;startWall=null;stoppedSince=null}
+    fun vehicleSlept(wallMillis:Long?=System.currentTimeMillis()){
+        if(wallMillis!=null&&(cycleId!=null||sawRunning)) {
+            persist(STOPPED_AT,wallMillis.toString())
+            lastStopWall=wallMillis
+        }
+        if(cycleId!=null)persist(ACTIVE,"")
+        cycleId=null;cycleEngineOffMillis=null;sawRunning=false;interrupted()
+    }
+    fun engineOffMillis(wallMillis:Long):Long? {
+        if(cycleId!=null)return cycleEngineOffMillis
+        val stoppedAt=lastStopWall?:return null
+        return ((startWall?:wallMillis)-stoppedAt).takeIf {it>=0}
+    }
+    fun sample(engine:Int?,power:Int?,at:Long,now:Long,enabled:Boolean=true,wallMillis:Long=System.currentTimeMillis()):String? {
         if(engine !in listOf(0,1)||now-at !in 0..15_000||at<0){interrupted();return null}
         if(last!=null&&at<=last!!)return null
-        if(last!=null&&at-last!!>10_000){since=null;stoppedSince=null}
+        if(last!=null&&at-last!!>10_000)interrupted()
         last=at
         if(engine==0) {
-            since=null
+            since=null;startWall=null
             // Start-stop or a stall with ignition on does not rearm comfort commands.
             if(power==0) {
                 if(stoppedSince==null)stoppedSince=at
-                if(at-stoppedSince!!>=1500&&cycleId!=null){persist("");cycleId=null}
+                if(at-stoppedSince!!>=1500&&(cycleId!=null||sawRunning)) {
+                    vehicleSlept(wallMillis-(now-stoppedSince!!))
+                }
             }else stoppedSince=null
             return null
         }
+        sawRunning=true
         stoppedSince=null
         if(cycleId!=null||!enabled){since=null;return null}
-        if(since==null){since=at;return null}
+        if(since==null){since=at;startWall=wallMillis-(now-at);return null}
         if(at-since!!<1000)return null
         val id=UUID.randomUUID().toString()
-        persist(id);cycleId=id
+        val offMillis=engineOffMillis(wallMillis)
+        persist(ACTIVE,if(offMillis!=null)"$id|$offMillis"else id)
+        cycleId=id;cycleEngineOffMillis=offMillis
         return id
     }
-    companion object {private const val ACTIVE="automation.engineStart.active"}
+    companion object {
+        private const val ACTIVE="automation.engineStart.active"
+        private const val STOPPED_AT="automation.engineStart.stoppedAt"
+    }
 }

@@ -298,6 +298,9 @@ private fun vehicleOptionDetail(option:VehicleOption)=when(option) {
             ru.jeland.os.navigation.StrelkaRoadAlertsSettings(model.dependencies.navigation.roadAlerts)
         }}
         AppUpdateSettings(model.dependencies.updates)
+        if(!BuildConfig.DEMO_FEATURES)Panel(Modifier.fillMaxWidth()) {
+            Box(Modifier.padding(22.dp)){LogExportPanel(model)}
+        }
         Panel(Modifier.fillMaxWidth()) {Column(Modifier.padding(22.dp)){PermissionSettings(model)}}
         Panel(Modifier.fillMaxWidth()) {Column(Modifier.padding(Jeland.space.large),verticalArrangement=Arrangement.spacedBy(Jeland.space.regular)) {
             SectionTitle("Оформление")

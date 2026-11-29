@@ -34,6 +34,42 @@ class ClusterProjectionInstrumentation {
         override fun restore(){calls+="restore"}
         override fun closeStockMap(phase:String){calls+="close:$phase"}
     }
+    @Test fun selfTestUsesTheActiveOutputOnlyWhileParked() {
+        val prefs=Preferences();val route=Route()
+        val name="self-test-${System.nanoTime()}"
+        val context=object:ContextWrapper(instrumentation.targetContext) {
+            override fun getSharedPreferences(key:String,mode:Int)=super.getSharedPreferences(name,mode)
+        }
+        val host=object:ClusterOutputHost {
+            override val closing=false
+            override val clusterDisplayId=2
+            override fun rebuildOutput()=Unit
+            override fun finishOutput()=Unit
+        }
+        main {
+            val projection=ClusterProjection(context,prefs,{},route,{listOf(0,2)},{})
+            try {
+                projection.start()
+                prefs.choose(ClusterDesign.SPORT)
+                projection.show()
+                projection.attached(host)
+                val output=projection.applied.value
+                val calls=route.calls.toList()
+                val parked=ClusterPanelState(speed=0.0,gear="P")
+                assertFalse(parked.copy(speed=12.0).canProjectSelfTest())
+                assertFalse(parked.copy(lamps=setOf(ClusterLamp.BRAKE)).canProjectSelfTest())
+                projection.startSelfTest(parked.copy(connection=ClusterConnection.STALE).canProjectSelfTest())
+                assertFalse(projection.selfTest.value!!.showOnCluster)
+                projection.cancelSelfTest()
+                projection.startSelfTest(parked.canProjectSelfTest())
+                assertTrue(projection.selfTest.value!!.showOnCluster)
+                projection.stopProjectedSelfTest()
+                assertFalse(projection.selfTest.value!!.showOnCluster)
+                assertEquals(output,projection.applied.value)
+                assertEquals(calls,route.calls)
+            }finally {projection.close()}
+        }
+    }
     @Test fun carLanQueuesUntilConnectedAndPreservesBothOemPayloads() {
         val events=CopyOnWriteArrayList<VDEvent>()
         val done=CountDownLatch(1)

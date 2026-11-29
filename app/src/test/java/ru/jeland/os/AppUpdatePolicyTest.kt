@@ -72,6 +72,18 @@ class AppUpdatePolicyTest {
         val apk=installed.copy(versionCode=70,versionName="99.99")
         rejected {AppUpdatePolicy.requireInstallable(manifest.copy(versionCode=70,versionName="99.99"),installed,apk,30)}
     }
+    @Test fun channelSwitchKeepsTheVersionFloorAndRequiresExplicitOptIn() {
+        val stable=candidate()
+        val beta=stable.copy(channel=AppUpdateChannel.BETA)
+        val diagnostic=stable.copy(channel=AppUpdateChannel.DIAGNOSTIC)
+        assertTrue(stable.isAvailable(70,false))
+        for(preview in listOf(beta,diagnostic)) {
+            assertFalse(preview.isAvailable(70,false))
+            assertTrue(preview.isAvailable(70,true))
+            assertFalse(preview.isAvailable(71,true))
+        }
+        assertFalse(stable.isAvailable(72,false))
+    }
     @Test fun automaticChecksAreThrottledAndClockRollbackDoesNotBlockForever() {
         val now=10_000_000L
         assertTrue(AppUpdatePolicy.due(0,now));assertFalse(AppUpdatePolicy.due(now,now))

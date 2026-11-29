@@ -32,9 +32,13 @@ class ClusterAllIndicatorsInstrumentation {
                 assertTrue("Footer artwork differs with the overlay in $design (dark=$dark)",plain.sameAs(overlay))
 
                 val overflow=ClusterPanelState(indicators=listOf(additional))
+                overlay.eraseColor(Color.TRANSPARENT)
+                plain.eraseColor(Color.TRANSPARENT)
                 strip.drawIndicators(Canvas(overlay),overflow,tint,labels,design,backdrop=true,dark=dark)
                 strip.drawIndicators(Canvas(plain),overflow,tint,labels,design)
                 assertFalse("Additional indicators need a contrast backdrop",plain.sameAs(overlay))
+                val slot=ClusterIndicatorLayout.place(listOf(additional),false,design).single()
+                assertEquals("No opaque corner around the indicator",0,Color.alpha(overlay.getPixel(slot.x.toInt(),slot.y.toInt())))
             }
         } finally {
             plain.recycle()
@@ -57,6 +61,9 @@ class ClusterAllIndicatorsInstrumentation {
             assertEquals(icon.key,hashes[icon.asset],hash)
             val bitmap=assets.bitmap(icon.asset)
             assertTrue(icon.key,bitmap.width>0&&bitmap.height>0)
+            assertTrue("${icon.key} must retain transparency",(0 until bitmap.width).any {x->
+                (0 until bitmap.height).any {y->Color.alpha(bitmap.getPixel(x,y))==0}
+            })
         }
         val unique=ClusterIndicatorCatalog.definitions.distinctBy {it.key}
         val atlas=Bitmap.createBitmap(1792,1080,Bitmap.Config.ARGB_8888)

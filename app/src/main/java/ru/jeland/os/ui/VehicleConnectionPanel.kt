@@ -26,7 +26,7 @@ import ru.jeland.os.core.*
     }
 }
 
-@Composable private fun LogExportPanel(model:MainViewModel) {
+@Composable internal fun LogExportPanel(model:MainViewModel) {
     val saving by model.savingLogs.collectAsStateWithLifecycle()
     val clearing by model.clearingLogs.collectAsStateWithLifecycle()
     val saved by model.savedLogs.collectAsStateWithLifecycle()

@@ -10,10 +10,7 @@ data class ClusterLimiter(val state:Int,val targetKmh:Int?,val flashing:Boolean)
             if(warnings?.size!=49||warnings.any {it !in 0..255})return null
             fun bit(i:Int)=warnings[i/8] and (1 shl(i%8))!=0
             val state=when {bit(68)->3;bit(77)->4;bit(78)->1;else->return null}
-            val packed=auxiliary?.takeIf {it.size==52&&it.all {b->b in 0..255}}
-                ?.let {(it[48] shl 5) or (it[49] ushr 3)}
-            val speed=packed?.takeIf {it!=0x1fff}?.ushr(4)?.coerceAtMost(150)?.takeIf {it>0}
-            return ClusterLimiter(state,speed,state==4||bit(80))
+            return ClusterLimiter(state,decodeEms2Target(auxiliary),state==4||bit(80))
         }
     }
 }

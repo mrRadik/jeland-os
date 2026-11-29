@@ -80,10 +80,10 @@ val LocalFramelessDashboard=staticCompositionLocalOf {false}
     }
 }
 /** Whole row is the touch target; native switch semantics work with accessibility/tests. */
-@Composable fun SettingsToggle(title:String,detail:String,checked:Boolean,modifier:Modifier=Modifier,onToggle:()->Unit) {
+@Composable fun SettingsToggle(title:String,detail:String,checked:Boolean,modifier:Modifier=Modifier,enabled:Boolean=true,onToggle:()->Unit) {
     val c=Jeland.colors
     val position by animateFloatAsState(if(checked)1f else 0f,tween(Jeland.animation.quick),label="toggle-position")
-    Row(modifier.fillMaxWidth().heightIn(min=82.dp).toggleable(checked,role=Role.Switch,onValueChange={onToggle()}).padding(vertical=14.dp),
+    Row(modifier.fillMaxWidth().heightIn(min=82.dp).toggleable(checked,enabled=enabled,role=Role.Switch,onValueChange={onToggle()}).padding(vertical=14.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(20.dp)) {
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             Label(title)

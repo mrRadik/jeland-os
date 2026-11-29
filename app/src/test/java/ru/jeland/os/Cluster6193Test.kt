@@ -10,11 +10,11 @@ class Cluster6193Test {
     private fun frame(vararg bits:Int)=MutableList(49){0}.apply {
         this[39]=255;this[40]=255;for(b in bits)this[b/8]=this[b/8] or (1 shl(b%8))
     }
-    private fun panel(w:List<Int>,aux:List<Int>?=null,at:Long=19_900):ClusterPanelState {
+    private fun panel(w:List<Int>,aux:List<Int>?=null,at:Long=19_900,auxAt:Long=at):ClusterPanelState {
         val c=VehicleLinkState(demo=false,connected=true,raw=mapOf(
             VdsKey(VerifiedVehicleProtocol.INFO,33) to RawVehicleSample(listOf(1),19_900),
             VdsKey(VerifiedVehicleProtocol.INFO,32) to RawVehicleSample(listOf(1),19_900)),
-            clusterTelemetry=QnxClusterTelemetry(warnings=RawVehicleSample(w,at),auxiliary=aux?.let {RawVehicleSample(it,at)}))
+            clusterTelemetry=QnxClusterTelemetry(warnings=RawVehicleSample(w,at),auxiliary=aux?.let {RawVehicleSample(it,auxAt)}))
         return ClusterPanelState.from(UiState(car=c),null,null,20_000)
     }
     @Test fun capturedLIMFlagsAreNotLostInTheGenericLampCatalogue() {
@@ -40,6 +40,22 @@ class Cluster6193Test {
         assertNull(ClusterLimiter.decode(frame(47,63),aux(90*16)))
         assertNull(ClusterLimiter.decode(frame(78).dropLast(1),aux(90*16)))
         assertNull(panel(frame(78),aux(90*16),1000).limiter)
+    }
+    @Test fun conventionalCruiseDisplaysTheLatestOemTargetAndLampPhase() {
+        // RcMAdasCruiseControlUpdate 0x184108 and green lamp helper 0x1840a8, SOP4.
+        fun aux(kmh:Int)=MutableList(52){0}.apply {this[48]=kmh ushr 1;this[49]=(kmh and 1) shl 7}
+        assertEquals(ClusterCruise(true,true,90),panel(frame(69,81),aux(90)).cruise)
+        assertEquals(ClusterCruise(true,true,95),panel(frame(69,81),aux(95)).cruise)
+        assertEquals(ClusterCruise(false,true,95),panel(frame(79),aux(95)).cruise)
+        assertEquals(ClusterCruise(true,false,null),panel(frame(81),aux(95)).cruise)
+        assertEquals(ClusterCruise(true,true,150),panel(frame(79,81),aux(180)).cruise)
+        val invalid = aux(0).apply {this[48]=255;this[49]=248}
+        assertEquals(ClusterCruise(true,true,null),panel(frame(79,81),invalid).cruise)
+        assertEquals(ClusterCruise(true,true,null),panel(frame(79,81),aux(95),auxAt=1000).cruise)
+        assertNull(panel(frame(69,81),aux(95),at=1000).cruise)
+        assertNull(panel(frame(50,52,68,77,78,80),aux(95)).cruise)
+        assertNull(panel(frame(69,81).dropLast(1),aux(95)).cruise)
+        assertEquals(95,panel(frame(79,81,78),aux(95)).limiter?.targetKmh)
     }
     @Test fun nativeTurnPhaseOverridesOtherSourcesIncludingExplicitOff() {
         for(w in rows("warnings")) {

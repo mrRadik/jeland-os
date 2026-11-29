@@ -144,15 +144,10 @@ internal class SculptedClusterHousing(private val resources:Resources) {
         ClusterGeometry.dials(ClusterDesign.NAVIGATION).forEach {d->dial(c,d.x,d.y,d.rx,d.ry,true)}
         c.drawRect(0f,666f,2048f,768f,ink(Color.WHITE,shader=linear(0f,666f,0f,768f,
             Color.TRANSPARENT,fade(base,235))))
-        fasciaEdges(c,false)
-    }
-    private fun glow(c:Canvas,path:Path,strength:Float=1f) {
-        for((width,opacity)in listOf(15f to 12,8f to 26,3f to 125))
-            c.drawPath(path,ink(fade(accent,(opacity*strength).toInt().coerceAtMost(255)),width))
-        c.drawPath(path,ink(if(dark)rgb("#cdf5ff")else Color.WHITE,.9f))
+        fasciaEdges(c)
     }
     /** Symmetric chamfered top and bottom fascia, sharing one outside edge. */
-    private fun fasciaEdges(c:Canvas,sport:Boolean) {
+    private fun fasciaEdges(c:Canvas) {
         val base=if(dark)rgb("#030b13")else rgb("#e4edf3")
         val shell=Path().apply {addRoundRect(12f,8f,2036f,757f,44f,44f,Path.Direction.CW)}
         c.save();c.clipPath(shell)
@@ -167,75 +162,61 @@ internal class SculptedClusterHousing(private val resources:Resources) {
             quadTo(1632f,700f,1652f,700f);lineTo(2022f,700f)
         }
         c.drawPath(lower,ink(fade(if(dark)rgb("#afccdd")else rgb("#476b80"),90),1.1f))
-        if(sport) {
-            for(mirror in listOf(false,true)) {
-                c.save();if(mirror){c.translate(2048f,0f);c.scale(-1f,1f)}
-                val bottom=Path().apply {moveTo(445f,752f);lineTo(696f,752f);quadTo(730f,752f,748f,754f)}
-                glow(c,bottom,1.25f)
-                c.restore()
-            }
-        }
         c.restore()
         c.drawPath(shell,ink(Color.WHITE,2.1f,linear(0f,8f,0f,757f,
             fade(if(dark)rgb("#b4ccdc")else Color.WHITE,185),fade(accent,40),fade(if(dark)rgb("#8ca9bd")else rgb("#5c7d92"),165))))
     }
-    /** Sport uses a dark, sculpted canvas with cut accents instead of the full carbon bitmap. */
     private fun sportBackdrop(c:Canvas) {
-        c.drawColor(if(dark)rgb("#02060b")else rgb("#e7eff5"))
-        c.drawRect(0f,80f,2048f,706f,ink(Color.WHITE,shader=radial(1024f,390f,920f,
-            fade(accent,if(dark)20 else 16),Color.TRANSPARENT)))
-        for(mirror in listOf(false,true)) {
-            c.save();if(mirror){c.translate(2048f,0f);c.scale(-1f,1f)}
-            // A narrow woven upper shoulder; the data itself sits directly on the clear canvas.
-            val wing=Path().apply {moveTo(38f,86f);lineTo(718f,86f);lineTo(674f,124f);lineTo(86f,124f);close()}
-            c.save();c.clipPath(wing)
-            c.drawPath(wing,ink(fade(accent,if(dark)16 else 12)))
-            for(i in 0..62)line(c,i*16f,124f,i*16f+32f,86f,fade(if(dark)Color.WHITE else rgb("#3e6682"),if(dark)22 else 16),4f)
-            c.restore()
-            val title=Path().apply {moveTo(248f,151f);lineTo(674f,151f);lineTo(652f,194f);lineTo(223f,194f);close()}
-            // Only the left title receives a blade; the right side is reserved for navigation.
-            if(!mirror) {
-                c.drawPath(title,ink(accent,shader=linear(230f,151f,670f,194f,fade(accent,80),Color.TRANSPARENT)))
-                for(x in listOf(216f,237f)) {
-                    val slash=Path().apply {moveTo(x,151f);lineTo(x+14f,151f);lineTo(x-11f,194f);lineTo(x-25f,194f);close()}
-                    c.drawPath(slash,ink(accent,shader=linear(x,151f,x,194f,if(dark)rgb("#c6f5ff")else Color.WHITE,accent)))
+        c.drawColor(accent)
+        val plate=if(dark)R.drawable.cluster_background_sport else R.drawable.cluster_background_sport_light
+        c.drawBitmap(sportPlate(resources,plate),null,RectF(0f,0f,2048f,768f),ink(Color.WHITE).apply {isFilterBitmap=true})
+        for(right in listOf(false,true)) {
+            val track=Path().apply {
+                for(i in 0..80) {
+                    val p=ClusterSegments.sidePoint(i/80f,right)
+                    if(i==0)moveTo(p.x,p.y)else lineTo(p.x,p.y)
                 }
             }
-            val tail=Path().apply {moveTo(372f,610f);lineTo(672f,610f);lineTo(644f,640f);lineTo(350f,640f);close()}
-            c.save();c.clipPath(tail)
-            for(i in 0..38)line(c,170f+i*17,640f,201f+i*17,610f,fade(accent,if(dark)50 else 36),2f)
-            c.restore()
-            c.restore()
+            c.drawPath(track,ink(fade(Color.BLACK,if(dark)180 else 80),21f))
+            c.drawPath(track,ink(fade(accent,42),14f))
+            c.drawPath(track,ink(fade(Color.WHITE,85),1f))
         }
     }
     fun draw(c:Canvas,design:ClusterDesign,isDark:Boolean,accentColor:Int,miniature:Boolean,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP,hasGuidance:Boolean=false){
         dark=isDark;accent=accentColor
         if(design==ClusterDesign.NAVIGATION){navigation(c,miniature,navigationMode,hasGuidance);return}
-        if(design==ClusterDesign.SPORT) sportBackdrop(c) else {
-            c.drawColor(if(dark)rgb("#030911")else rgb("#d9e4ec"))
-            drawBackground(c)
-        }
-        when(design){
-            ClusterDesign.CLASSIC->ClusterGeometry.dials(design).forEach {d->dial(c,d.x,d.y,d.rx,d.ry,true)}
-            ClusterDesign.SPORT->{
-                val central=ClusterGeometry.dials(design).single()
-                // A concentrated halo follows the metal ring, rather than lighting a rectangular card.
-                oval(c,central.x,central.y,central.rx*1.10f,central.ry*1.10f,Color.WHITE,
-                    radial(central.x,central.y,central.rx*1.10f,Color.TRANSPARENT,fade(accent,10),Color.TRANSPARENT))
-                dial(c,central.x,central.y,central.rx,central.ry,true)
-                for((start,sweep)in listOf(192f to 108f,22f to 115f)) {
-                    arc(c,central.x,central.y,central.rx*.914f,central.ry*.914f,start,sweep,fade(accent,30),11f)
-                    arc(c,central.x,central.y,central.rx*.914f,central.ry*.914f,start,sweep,accent,2.4f)
-                }
-                for(right in listOf(false,true)){
-                    val track=Path().apply {for(i in 0..80){val p=ClusterSegments.sidePoint(i/80f,right);if(i==0)moveTo(p.x,p.y)else lineTo(p.x,p.y)}}
-                    c.drawPath(track,ink(fade(Color.BLACK,if(dark)180 else 45),21f))
-                    c.drawPath(track,ink(fade(accent,42),14f))
-                    c.drawPath(track,ink(fade(Color.WHITE,85),1f))
+        if(design==ClusterDesign.SPORT){sportBackdrop(c);return}
+        c.drawColor(if(dark)rgb("#030911")else rgb("#d9e4ec"))
+        drawBackground(c)
+        ClusterGeometry.dials(design).forEach {d->dial(c,d.x,d.y,d.rx,d.ry,true)}
+        fasciaEdges(c)
+    }
+
+    private companion object {
+        private val maskedSportPlates=mutableMapOf<Int,Bitmap>()
+
+        @Synchronized fun sportPlate(resources:Resources,plate:Int):Bitmap = maskedSportPlates.getOrPut(plate) {
+            val source=BitmapFactory.decodeResource(resources,plate,
+                BitmapFactory.Options().apply {inScaled=false})
+            val width=source.width
+            val height=source.height
+            val pixels=IntArray(width*height)
+            source.getPixels(pixels,0,width,0,0,width,height)
+            source.recycle()
+            for(i in pixels.indices) {
+                val pixel=pixels[i]
+                val red=Color.red(pixel)
+                val green=Color.green(pixel)
+                val blue=Color.blue(pixel)
+                val redLight=red-maxOf(green,blue)
+                if(redLight>0) {
+                    // Replace the red contribution with transparency, retaining the neutral sheen.
+                    val alpha=255-redLight
+                    pixels[i]=if(alpha==0)Color.TRANSPARENT else Color.argb(alpha,
+                        (red-redLight)*255/alpha,green*255/alpha,blue*255/alpha)
                 }
             }
-            else->Unit
+            Bitmap.createBitmap(pixels,width,height,Bitmap.Config.ARGB_8888)
         }
-        fasciaEdges(c,design==ClusterDesign.SPORT)
     }
 }

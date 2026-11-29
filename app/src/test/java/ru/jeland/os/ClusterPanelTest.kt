@@ -59,6 +59,7 @@ class ClusterPanelTest {
     @Test fun invalidOrStaleFactoryDistancesStayAbsent() {
         for((range,odo,at) in listOf(
             Triple(listOf(255,255),listOf(255,255,255,255),19_900L),
+            Triple(listOf(240,0),listOf(255,255,255,255),19_900L),
             Triple(listOf(442),listOf(6,172),19_900L),
             Triple(listOf(1,186),listOf(0,0,6,172),1000L))) {
             val raw=mapOf(72 to range,71 to odo).mapKeys {VdsKey(VerifiedVehicleProtocol.INFO,it.key)}
@@ -66,6 +67,28 @@ class ClusterPanelTest {
             val panel=ClusterPanelState.from(UiState(car=VehicleLinkState(demo=false,connected=true,raw=raw)),null,null,20_000)
             assertNull(panel.rangeKm);assertNull(panel.odometer)
         }
+    }
+    @Test fun fuelRangeSurvivesShutdownResetsAndResumesOnValidRunningReadings() {
+        val store=MemorySettingsStore()
+        val cache=ClusterFuelRange(store)
+        fun raw(engine:Int, range:List<Int>, at:Long, engineAt:Long=at)=mapOf(
+            VdsKey(VerifiedVehicleProtocol.INFO,74) to RawVehicleSample(listOf(engine),engineAt),
+            VdsKey(VerifiedVehicleProtocol.INFO,72) to RawVehicleSample(range,at))
+        val running=raw(1,listOf(1,186),1000)
+        assertEquals(442,cache.update(running,1000))
+        val resetBeforeStop=raw(1,listOf(0,0),2000,1000)
+        assertEquals(442,cache.update(resetBeforeStop,2000))
+        for(bytes in listOf(listOf(240,0),listOf(255,255),listOf(0,0),listOf(1,185))){
+            val stopped=raw(0,bytes,3000)
+            val cached=ClusterFuelRange(store).update(stopped,3000)
+            val panel=ClusterPanelState.from(UiState(car=VehicleLinkState(
+                demo=false,connected=true,raw=stopped,fuelRangeKm=cached)),null,null,3000)
+            assertEquals(442.0,panel.rangeKm!!,0.0)
+        }
+        assertEquals(440,cache.update(raw(1,listOf(1,184),4000),4000))
+        assertEquals(440,cache.update(raw(1,listOf(240,0),5000),5000))
+        assertEquals(0,cache.update(raw(1,listOf(0,0),6000),6000))
+        assertEquals(0,ClusterFuelRange(store).kilometres)
     }
     @Test fun selectedDesignPersistsAndOldPreferencesRemainOriginal() {
         val store=MemorySettingsStore();val prefs=PersistentInterfaceRepository(store)

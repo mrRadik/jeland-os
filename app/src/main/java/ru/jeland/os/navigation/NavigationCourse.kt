@@ -31,12 +31,13 @@ internal class NavigationCourseTracker {
         val separation=old?.let {distance(it,point)}?:0.0
         val threshold=(accuracy?.takeIf {it.isFinite()&&it>=0}?.times(.5)?:5.0).coerceIn(5.0,15.0)
         val continuous=anchorAt?.let {at-it in 1..15_000}==true
-        val moved=continuous&&separation>=threshold
+        val validSpeed=speedMps?.takeIf {it.isFinite()&&it in 0.0..70.0}
+        val moving=validSpeed!=null&&validSpeed>=1.0
+        val moved=continuous&&separation>=threshold&&(validSpeed==null||moving)
         val validReported=reported?.takeIf {it.isFinite()}
-        val moving=speedMps?.let {it.isFinite()&&it in 1.0..70.0}==true
         if(validReported!=null&&(moving||moved))course=navigationBearing(validReported)
         else if(moved)course=courseBetween(old!!,point)?:course
-        if(old==null||!continuous||moved){anchor=point;anchorAt=at}
+        if(old==null||!continuous||moved||validSpeed!=null&&!moving){anchor=point;anchorAt=at}
         return course
     }
 }

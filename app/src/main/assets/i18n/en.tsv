@@ -67,6 +67,13 @@ Wi-Fi подключён, уровень {0}	Wi-Fi connected, signal {0}
 Автоматически скачивать по Wi-Fi	Download automatically over Wi-Fi
 Автоматический запуск	Automatic start
 Автоматический запуск сценариев	Run automations automatically
+Пауза после выключения двигателя	Wait after switching off the engine
+Если запустить двигатель раньше, этот сценарий будет пропущен на всю поездку.	If you restart the engine sooner, this automation is skipped for the whole trip.
+Пауза после выключения двигателя · {0} мин	Wait after switching off the engine · {0} min
+Без паузы	No wait
+Короткая остановка	Short stop
+До запуска двигателя прошло меньше {0} мин.	The engine restarted in less than {0} min.
+Выберите допустимую паузу перед повторным запуском	Select an available restart interval
 Автоматический климат	Automatic climate control
 Автоматический свет	Automatic headlights
 Автомобиль	Vehicle
@@ -1074,3 +1081,16 @@ Android разрешает доступ ко всем уведомлениям. 
 Переместить вправо	Move right
 Добавить {0} в избранное	Add {0} to favorites
 Убрать {0} из избранного	Remove {0} from favorites
+Диагностика ПП	Cluster diagnostics
+Самодиагностика ПП	Cluster self-test
+Пример уведомления	Sample notification
+Двигатель холодный	Engine is cold
+Нет связи · данные устарели	Disconnected · data is stale
+Нет связи с приборной панелью	Instrument cluster disconnected
+Н/Д	N/A
+Получать бета-версии	Receive beta versions
+Доступны бета-версии и диагностические сборки	Beta and diagnostic builds are available
+Доступны бета-версии	Beta versions are enabled
+Стабильный канал обновлений	Stable update channel
+Бета-версия	Beta version
+Диагностическая сборка	Diagnostic build

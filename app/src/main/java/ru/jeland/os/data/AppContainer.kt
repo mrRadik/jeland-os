@@ -42,7 +42,8 @@ class AppContainer(context: Context,automationDatabaseOverride:ru.jeland.os.data
     val updates=ru.jeland.os.data.updates.AppUpdateManager(context,store,car::recordIntegration)
     private val automationScope=CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate)
     private val automationJobs=mutableSetOf<Job>()
-    val automationDatabase=automationDatabaseOverride?:ru.jeland.os.data.automation.AutomationDatabase.open(context)
+    val automationDatabase=automationDatabaseOverride?:ru.jeland.os.data.automation.AutomationDatabase.open(context,
+        store.string("automation.engineStart.restartIntervalMinutes","0").toIntOrNull()?:0)
     val automations=ru.jeland.os.data.automation.RoomAutomationRepository(automationDatabase)
     val automationTemperature=ru.jeland.os.data.automation.LiveAutomationTemperatureRepository(car.link,automationScope)
     val automationSessions=ru.jeland.os.core.automation.AutomationSessionTracker(automations)
@@ -59,6 +60,7 @@ class AppContainer(context: Context,automationDatabaseOverride:ru.jeland.os.data
         },onEngineUnavailable=trips::engineUnavailable,onVehicleSleeping=trips::vehicleSlept)
 
     val clusterProjection=ru.jeland.os.data.cluster.ClusterProjection(context.applicationContext,preferences,car::recordIntegration)
+    internal val clusterReadouts=ClusterReadoutCache()
     init {clusterProjection.start()}
     private val dashboardOwners=mutableSetOf<Any>()
     private val dashboardVisibility=kotlinx.coroutines.flow.MutableStateFlow(false)

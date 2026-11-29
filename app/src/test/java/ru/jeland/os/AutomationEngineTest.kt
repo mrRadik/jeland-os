@@ -66,6 +66,23 @@ class AutomationEngineTest {
         assertEquals(AutomationRunStatus.SIMULATED,s.engine.onSessionStarted(session()).runs.single().status)
         assertEquals(SunshadeAction.OPEN_HALF,s.comfort.state.value.shade)
     }
+    @Test fun eachRuleUsesItsOwnRestartIntervalBeforeClaimingDevices()=runTest {
+        for(event in LaunchEvent.entries) {
+            val long=seats("Долгая пауза",SeatLevel.LEVEL_3).copy(launchEvent=event,restartIntervalMinutes=30,priority=10)
+            val short=seats("Короткая пауза",SeatLevel.LEVEL_1).copy(launchEvent=event,restartIntervalMinutes=10)
+            val noPause=shade().copy(launchEvent=event)
+            val s=setup(long,short,noPause)
+            val quick=s.engine.onSessionStarted(session().copy(launchEvent=event,engineOffMillis=10*60_000L))
+            assertEquals(AutomationRunStatus.RESTART_TOO_SOON,quick.runs.single {it.ruleId==long.id}.status)
+            assertEquals(AutomationRunStatus.SIMULATED,quick.runs.single {it.ruleId==short.id}.status)
+            assertEquals(AutomationRunStatus.SIMULATED,quick.runs.single {it.ruleId==noPause.id}.status)
+            assertEquals(1,s.comfort.state.value.seats[SeatParameter.DRIVER_HEATING])
+            assertEquals(AutomationRunStatus.SIMULATED,s.engine.runManually(long.id).runs.single().status)
+            val later=s.engine.onSessionStarted(session().copy(launchEvent=event,engineOffMillis=30*60_000L))
+            assertFalse(later.runs.any {it.status==AutomationRunStatus.RESTART_TOO_SOON})
+            assertEquals(AutomationRunStatus.CONFLICT,later.runs.single {it.ruleId==short.id}.status)
+        }
+    }
     @Test fun validationRejectsEmptyNamesNoActionsAndInvalidThresholds() {
         assertTrue(AutomationValidator.errors(seats().copy(name=" ")).isNotEmpty())
         assertTrue(AutomationValidator.errors(seats().copy(name="x".repeat(51))).isNotEmpty())

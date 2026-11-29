@@ -24,6 +24,7 @@ data class AppUpdateState(
     val progress:Int=0,val available:AppUpdateCandidate?=null,val downloaded:Boolean=false,
     val message:String="Обновления из GitHub Releases",val lastChecked:Long?=null,val installPermission:Boolean=false,
     val installing:Boolean=false,val installFallback:Boolean=false,val cleaningApks:Boolean=false,
+    val receiveBeta:Boolean=false,
 )
 
 /** App-scoped downloads; no APK installation, screen launch or vehicle command happens automatically. */
@@ -39,11 +40,14 @@ class AppUpdateManager(context:Context,private val store:SettingsStore,private v
     private var installJob:Job?=null;private var installWatchdog:Job?=null
     private val installer=UpdateInstallSession(app)
     private var confirmation:Intent?=null
-    private val initial=runCatching {GitHubUpdateCodec.restore(store.string(PENDING,""))}.getOrNull()
-        ?.takeIf {it.manifest.versionCode>BuildConfig.VERSION_CODE&&file(it).length()==it.manifest.size}
+    private val initialReceiveBeta=store.string(RECEIVE_BETA,"false")=="true"
+    private fun pending(receiveBeta:Boolean)=runCatching {GitHubUpdateCodec.restore(store.string(PENDING,""))}.getOrNull()
+        ?.takeIf {it.isAvailable(BuildConfig.VERSION_CODE.toLong(),receiveBeta)&&file(it).length()==it.manifest.size}
+    private val initial=pending(initialReceiveBeta)
     private val mutable=MutableStateFlow(AppUpdateState(
         autoCheck=store.string(AUTO_CHECK,"true").toBooleanStrictOrNull()?:true,
         autoDownloadWifi=store.string(AUTO_DOWNLOAD,"false").toBooleanStrictOrNull()?:false,
+        receiveBeta=initialReceiveBeta,
         available=initial,downloaded=initial!=null,lastChecked=store.string(LAST_SUCCESS,"").toLongOrNull(),
         installPermission=canInstall(),message=if(initial==null)"Обновления из GitHub Releases"else
             store.string(INSTALL_MESSAGE,"").ifBlank {"Обновление скачано. Установка только по вашей кнопке."}))
@@ -83,6 +87,17 @@ class AppUpdateManager(context:Context,private val store:SettingsStore,private v
         store.put(AUTO_DOWNLOAD,value.toString());mutable.update {it.copy(autoDownloadWifi=value)}
         if(value){store.put(LAST_AUTO_DOWNLOAD,"0");maybeAutoDownload()}
     }
+    fun receiveBeta(value:Boolean) {
+        if(value==state.value.receiveBeta||state.value.cleaningApks||state.value.installing||
+            checkJob?.isActive==true||downloadJob?.isActive==true||installJob?.isActive==true)return
+        store.put(RECEIVE_BETA,value.toString())
+        store.put(LAST_ATTEMPT,"0")
+        store.put(LAST_AUTO_DOWNLOAD,"0")
+        val ready=pending(value)
+        mutable.update {it.copy(receiveBeta=value,available=ready,downloaded=ready!=null,progress=0,
+            installFallback=false,message=if(value)"Доступны бета-версии"else"Стабильный канал обновлений")}
+        check()
+    }
     fun check(manual:Boolean=true) {
         if(state.value.cleaningApks)return
         if(checkJob?.isActive==true||downloadJob?.isActive==true||state.value.installing||installJob?.isActive==true)return
@@ -93,15 +108,17 @@ class AppUpdateManager(context:Context,private val store:SettingsStore,private v
         checkJob=scope.launch {
             mutable.update {it.copy(checking=true,message="Проверяем GitHub Releases…")}
             try {
-                val candidate=withContext(Dispatchers.IO){source.latest()}
+                val candidate=withContext(Dispatchers.IO){source.latest(state.value.receiveBeta,Build.VERSION.SDK_INT)}
                 check(candidate.manifest.minSdk<=Build.VERSION.SDK_INT){"Новая версия требует Android API ${candidate.manifest.minSdk}; на ГУ API ${Build.VERSION.SDK_INT}"}
-                val available=candidate.takeIf {it.manifest.versionCode>BuildConfig.VERSION_CODE}
-                val ready=available!=null&&state.value.available?.let {it.manifest==available.manifest&&it.apk==available.apk&&it.releaseTag==available.releaseTag}==true&&state.value.downloaded&&file(available).length()==available.manifest.size
+                val available=candidate.takeIf {it.isAvailable(BuildConfig.VERSION_CODE.toLong(),state.value.receiveBeta)}
+                val ready=available!=null&&pending(state.value.receiveBeta)?.let {
+                    it.manifest==available.manifest&&it.apk==available.apk&&it.releaseTag==available.releaseTag&&it.channel==available.channel
+                }==true
                 if(ready)store.put(PENDING,GitHubUpdateCodec.pending(checkNotNull(available)))
                 store.put(LAST_SUCCESS,now.toString())
                 mutable.update {it.copy(available=available,downloaded=ready,lastChecked=now,
                     message=if(available==null)"Установлена актуальная версия"else if(ready)"Обновление готово к установке"else"Доступна версия ${candidate.manifest.versionName}")}
-                report("UPDATE_CHECK latest=${candidate.manifest.versionCode} installed=${BuildConfig.VERSION_CODE}")
+                report("UPDATE_CHECK channel=${candidate.channel} latest=${candidate.manifest.versionCode} installed=${BuildConfig.VERSION_CODE}")
             }catch(c:CancellationException){throw c}
             catch(e:Exception){mutable.update {it.copy(message="Не удалось проверить: ${reason(e)}")};report("UPDATE_CHECK_FAILED ${e.javaClass.simpleName}: ${reason(e)}")}
             finally {mutable.update {it.copy(checking=false)}}
@@ -118,7 +135,7 @@ class AppUpdateManager(context:Context,private val store:SettingsStore,private v
     fun download(allowMetered:Boolean=false,automatic:Boolean=false) {
         if(state.value.cleaningApks)return
         if(downloadJob?.isActive==true||state.value.checking||state.value.installing||installJob?.isActive==true)return
-        val candidate=state.value.available?:return
+        val candidate=state.value.available?.takeIf {it.isAvailable(BuildConfig.VERSION_CODE.toLong(),state.value.receiveBeta)}?:return
         downloadJob=scope.launch {
             mutable.update {it.copy(downloading=true,progress=0,message="Скачиваем обновление…")}
             try {
@@ -173,7 +190,9 @@ class AppUpdateManager(context:Context,private val store:SettingsStore,private v
     fun install(useSession:Boolean=true) {
         if(state.value.cleaningApks)return
         if(state.value.downloading||state.value.checking||state.value.installing||downloadJob?.isActive==true||installJob?.isActive==true)return
-        val candidate=state.value.available?.takeIf {state.value.downloaded}?:return
+        val candidate=state.value.available?.takeIf {
+            state.value.downloaded&&it.isAvailable(BuildConfig.VERSION_CODE.toLong(),state.value.receiveBeta)
+        }?:return
         installAssist.cancel()
         report("UPDATE_INSTALL_REQUEST version=${candidate.manifest.versionCode} permission=${canInstall()}")
         if(!canInstall()) {
@@ -381,6 +400,7 @@ class AppUpdateManager(context:Context,private val store:SettingsStore,private v
     }
     companion object {
         private const val AUTO_CHECK="updates.auto_check";private const val AUTO_DOWNLOAD="updates.auto_download_wifi"
+        private const val RECEIVE_BETA="updates.receive_beta"
         private const val LAST_ATTEMPT="updates.last_attempt";private const val LAST_SUCCESS="updates.last_success"
         private const val LAST_AUTO_DOWNLOAD="updates.last_auto_download";private const val PENDING="updates.pending"
         private const val INSTALL_SESSION="updates.install_session";private const val INSTALL_MESSAGE="updates.install_message"

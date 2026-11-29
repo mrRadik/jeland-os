@@ -9,10 +9,16 @@ internal class ClusterWarningStrip(private val assets:ClusterOemAssets) {
     fun drawIndicators(c:Canvas,state:ClusterPanelState,text:Int,labels:ClusterLabels,design:ClusterDesign,backdrop:Boolean=false,dark:Boolean=true) {
         val native=state.indicators?:ClusterJ7Indicators.fallback(state.lamps)
         ClusterIndicatorLayout.place(ClusterJ7Indicators.presentation(native),false,design).filterNot {it.header}.forEach {slot->
-            // Additional lamps may sit over content. Fixed footer slots already have a solid fascia.
+            // Additional lamps can sit over the map. Fade contrast into the map around the glyph.
             if(backdrop&&slot.y<ClusterIndicatorLayout.FOOTER_TOP) {
-                paint.color=if(dark)Color.argb(240,7,19,30)else Color.argb(240,237,245,250)
-                c.drawRoundRect(slot.x-5,slot.y-4,slot.x+slot.size+5,slot.y+slot.size+4,8f,8f,paint)
+                val x=slot.x+slot.size/2
+                val y=slot.y+slot.size/2
+                val radius=slot.size*.64f
+                val tint=if(dark)Color.argb(190,7,19,30)else Color.argb(190,237,245,250)
+                paint.shader=RadialGradient(x,y,radius,intArrayOf(tint,tint,tint and 0x00FFFFFF),
+                    floatArrayOf(0f,.47f,1f),Shader.TileMode.CLAMP)
+                c.drawCircle(x,y,radius,paint)
+                paint.shader=null
             }
             assets.drawNative(c,slot.indicator,slot.x,slot.y,slot.size,labels.km=="km",text)
         }

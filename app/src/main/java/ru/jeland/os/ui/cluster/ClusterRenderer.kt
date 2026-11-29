@@ -60,7 +60,8 @@ internal class ClusterRenderer(private val resources:Resources) {
             c.drawText(display,x-(textBounds.left+textBounds.right)/2f,baseline,p)
         }else c.drawText(display,x,baseline,p)
     }
-    private fun fmt(n:Double?,places:Int=0)=n?.takeIf {it.isFinite()}?.let {String.format(Locale.getDefault(),"%.${places}f",it)}?:"—"
+    private val unavailable:String get()=if(labelsForNativeEnglish)"N/A"else"Н/Д"
+    private fun fmt(n:Double?,places:Int=0)=n?.takeIf {it.isFinite()}?.let {String.format(Locale.getDefault(),"%.${places}f",it)}?:unavailable
     private fun line(c:Canvas,x:Float,y:Float,x2:Float,y2:Float,color:Int,width:Float=1f){c.drawLine(x,y,x2,y2,ink(color,width))}
     private fun point(d:ClusterDial,r:Float,angle:Float):PointF {
         val a=Math.toRadians(angle.toDouble());return PointF(d.x+d.rx*r*cos(a).toFloat(),d.y+d.ry*r*sin(a).toFloat())
@@ -74,7 +75,8 @@ internal class ClusterRenderer(private val resources:Resources) {
         if(currentTitle!=cameraTitle){cameraTitle=currentTitle;cameraLimit=currentTitle?.let {RoadAlertSymbol.cameraSpeedLimit(it)}}
         startupNeedles=startup
         sportDesign=design==ClusterDesign.SPORT
-        dark=isDark;white=if(dark)Color.rgb(245,250,255)else Color.rgb(13,29,42)
+        dark=isDark
+        white=if(dark)Color.rgb(245,250,255)else Color.rgb(13,29,42)
         muted=if(dark)Color.rgb(157,206,233)else Color.rgb(54,84,106)
         blue=if(dark)accent.darkArgb else accent.lightArgb
         c.save();c.scale(1920f/2048f,720f/768f)
@@ -131,11 +133,11 @@ internal class ClusterRenderer(private val resources:Resources) {
             ClusterDesign.SPORT->{
                 val dial=ClusterGeometry.dials(design).single()
                 gauge(c,dial,s.rpm,animatedRpm,true,l,sport=true)
-                text(c,fmt(s.speed),dial.x,dial.y+dial.ry*.72f,106f,white,true)
-                text(c,l.kmh,dial.x,dial.y+dial.ry*.82f,25f,muted)
+                text(c,fmt(s.speed?.let {animatedSpeed?.toDouble()?:it}),dial.x,dial.y+dial.ry*.28f,106f,white,true)
+                text(c,l.kmh,dial.x,dial.y+dial.ry*.40f,25f,muted)
 
                 c.save();c.clipRect(190f,114f,688f,626f)
-                text(c,l.sinceStart,465f,0f,32f,white,maxWidth=360f,centerY=(151f+194f)/2)
+                text(c,l.sinceStart,465f,0f,32f,white,maxWidth=360f,centerY=(ClusterGeometry.SPORT_TRIP_TITLE_TOP+194f)/2)
                 line(c,220f,195f,664f,195f,alpha(blue,130),1.2f)
                 val values=listOf(fmt(s.consumption,1),fmt(s.tripKm,1),duration(s.tripMillis))
                 val captions=if(labelsForNativeEnglish)listOf("Consumption","Distance","Time")else listOf("Расход","Пробег","Время")
@@ -152,13 +154,19 @@ internal class ClusterRenderer(private val resources:Resources) {
                 navigationWidget(c,s.activeNavigation,l,design,miniature,navigationMode)
 
                 sideScale(c,s.fuel,false);sideScale(c,s.coolantLevel,true)
-                fuelIcon(c,90f,169f,1f,reserve=ClusterLamp.RESERVE in s.lamps)
-                thermometer(c,1932f,167f,1f,s.coolantCondition)
-                text(c,"F",143f,257f,25f);text(c,"E",143f,568f,25f)
-                text(c,"H",1909f,257f,25f);text(c,"C",1909f,568f,25f)
-                text(c,"${fmt(s.rangeKm)} ${l.km}",111f,620f,26f,muted,maxWidth=174f)
+                val fuelTop=ClusterSegments.sidePoint(0f,false)
+                val fuelBottom=ClusterSegments.sidePoint(1f,false)
+                val coolantTop=ClusterSegments.sidePoint(0f,true)
+                val coolantBottom=ClusterSegments.sidePoint(1f,true)
+                fuelIcon(c,fuelTop.x-20f,169f,1f,reserve=ClusterLamp.RESERVE in s.lamps)
+                thermometer(c,coolantTop.x-22f,167f,1f,s.coolantCondition)
+                text(c,"F",fuelTop.x+35f,fuelTop.y+21f,25f)
+                text(c,"E",fuelBottom.x+35f,fuelBottom.y+3f,25f)
+                text(c,"H",coolantTop.x-35f,coolantTop.y+21f,25f)
+                text(c,"C",coolantBottom.x-35f,coolantBottom.y+3f,25f)
+                text(c,"${fmt(s.rangeKm)} ${l.km}",fuelBottom.x,620f,26f,muted,maxWidth=174f)
                 val coolantText=coolantLabel(s)
-                if(coolantText.isNotEmpty())text(c,coolantText,1815f,620f,26f,muted,maxWidth=220f)
+                if(coolantText.isNotEmpty())text(c,coolantText,coolantBottom.x,620f,26f,muted,maxWidth=220f)
 
             }
             else->Unit
@@ -231,7 +239,7 @@ internal class ClusterRenderer(private val resources:Resources) {
     }
     private fun miniMapPanel(c:Canvas,nav:NavigationState?,l:ClusterLabels,design:ClusterDesign,miniature:Boolean) {
         val b=clusterMapBounds(design,nav!=null)?:return
-        val top=if(nav!=null)b.top-46f else b.top
+        val top=clusterMapBounds(design,false)?.top?:b.top
         val base=if(dark)Color.rgb(7,19,30)else Color.rgb(231,239,244)
         c.drawRoundRect(b.left,top,b.left+b.width,b.top+b.height,16f,16f,ink(base))
         c.drawRoundRect(b.left,top,b.left+b.width,b.top+b.height,16f,16f,ink(alpha(muted,110),1f))
@@ -268,7 +276,7 @@ internal class ClusterRenderer(private val resources:Resources) {
             c.drawPath(path,ink(blue,shader=gradient));arc(c,d,outer,start,sweep*level,blue,2f)
             if(sport) {
                 val needle=Path().apply {
-                    val a=point(d,.33f,end-2f);val b=point(d,outer,end);val e=point(d,.33f,end+2f)
+                    val a=point(d,.40f,end-2f);val b=point(d,outer,end);val e=point(d,.40f,end+2f)
                     moveTo(a.x,a.y);lineTo(b.x,b.y);lineTo(e.x,e.y);close()
                 }
                 c.drawPath(needle,ink(white,shader=LinearGradient(d.x,d.y,point(d,outer,end).x,point(d,outer,end).y,
@@ -297,8 +305,9 @@ internal class ClusterRenderer(private val resources:Resources) {
                 c.drawText(label,at.x-(textBounds.left+textBounds.right)/2f,at.y-(textBounds.top+textBounds.bottom)/2f,p)
             }
         }
-        val font=if(sport)98f else d.ry*.365f
-        text(c,fmt(if(tach)value?.let {(animated?:it.toFloat())/1000.0}else value,if(tach)1 else 0),d.x,d.y+d.ry*.135f,font,white,true,maxWidth=d.rx*.96f)
+        if(sport)return
+        val readout=value?.let {animated?.toDouble()?:it}
+        text(c,fmt(if(tach)readout?.div(1000.0)else readout,if(tach)1 else 0),d.x,d.y+d.ry*.135f,d.ry*.365f,white,true,maxWidth=d.rx*.96f)
         text(c,if(tach)l.rpm else l.kmh,d.x,d.y+d.ry*.30f,d.ry*.097f,muted,maxWidth=d.rx*.98f)
     }
     private fun secondary(c:Canvas,d:ClusterDial,s:ClusterPanelState,temp:Boolean,l:ClusterLabels) {
@@ -346,12 +355,29 @@ internal class ClusterRenderer(private val resources:Resources) {
         }
     }
     private fun coolantLabel(s:ClusterPanelState):String = s.coolant?.let {"${fmt(it)} °C"}?:when(s.coolantCondition) {
-        ClusterCoolantCondition.COLD->if(labelsForNativeEnglish)"Cold"else"Холодный"
-        ClusterCoolantCondition.NORMAL->""
         ClusterCoolantCondition.HOT->if(labelsForNativeEnglish)"Overheat"else"Перегрев"
-        ClusterCoolantCondition.UNKNOWN->"—"
+        else->""
     }
-    private fun duration(ms:Long?)=ms?.let {"${it/3600000}:${(it/60000%60).toString().padStart(2,'0')}"}?:"—"
+    private fun duration(ms:Long?)=ms?.let {"${it/3600000}:${(it/60000%60).toString().padStart(2,'0')}"}?:unavailable
+
+    fun drawReadoutNotice(c:Canvas,message:String,dark:Boolean,design:ClusterDesign,cold:Boolean) {
+        c.save();c.scale(1920f/2048f,720f/768f)
+        val coldTop=if(design==ClusterDesign.SPORT) {
+            val sign=checkNotNull(clusterSpeedLimitCircle(design))
+            sign.y+sign.radius+10f
+        }else 526f
+        val bounds=if(cold)RectF(866f,coldTop,1182f,coldTop+34f)else RectF(839f,692f,1209f,718f)
+        val background=if(dark)Color.rgb(10,26,40)else Color.rgb(240,246,251)
+        val tint=if(cold) {
+            if(dark)Color.rgb(154,218,255)else Color.rgb(26,81,122)
+        }else {
+            if(dark)Color.rgb(255,206,126)else Color.rgb(114,67,7)
+        }
+        c.drawRoundRect(bounds,10f,10f,ink(background))
+        c.drawRoundRect(bounds,10f,10f,ink(tint,1.5f))
+        text(c,message,bounds.centerX(),0f,if(cold)23f else 20f,tint,maxWidth=bounds.width()-24,centerY=bounds.centerY())
+        c.restore()
+    }
     private fun distance(nav:NavigationState,l:ClusterLabels)=if(nav.distanceToManeuver>=1000)"${fmt(nav.distanceToManeuver/1000.0,1)} ${l.km}"else"${nav.distanceToManeuver} ${l.metres}"
     private fun arrow(c:Canvas,x:Float,y:Float,size:Float,nav:NavigationState?,relief:Boolean=sportDesign){
         if(nav==null)return
@@ -415,9 +441,16 @@ internal class ClusterRenderer(private val resources:Resources) {
                 text(c,title,1024f,737f,33f,tint,maxWidth=302f)
             }
         }
-        s.limiter?.let {lim->
+        val limiter=s.limiter
+        val cruise=s.cruise
+        cruise?.let {
+            val x=if(limiter==null)1660f else 1280f
+            if(it.indicatorOn)oem.draw(c,ClusterOemIcon.CRUISE,x,702f,42f)
+            if(it.showsTarget)text(c,"CRUISE  ${it.targetKmh?.toString()?:unavailable}",x+170f,736f,32f,white,maxWidth=250f)
+        }
+        limiter?.let {
             oem.draw(c,ClusterOemIcon.LIMITER,1660f,702f,42f,neutralTint=white)
-            text(c,"LIM  ${lim.targetKmh?.toString()?:"—"}",1830f,736f,32f,white,maxWidth=250f)
+            text(c,"LIM  ${it.targetKmh?.toString()?:unavailable}",1830f,736f,32f,white,maxWidth=250f)
         }
     }
     private fun fuelIcon(c:Canvas,x:Float,y:Float,scale:Float,reserve:Boolean=false,neutralTint:Int=white) {
