@@ -75,17 +75,21 @@ object AutomationDevices {
         ComponentType.STEERING_WHEEL->SteeringWheelAction.HEAT_ON
     }
 }
+val AUTOMATION_RESTART_INTERVALS=listOf(0,10,20,30,60)
+
 data class AutomationRule(
     val id:UUID=UUID.randomUUID(),val name:String,val enabled:Boolean=true,
     val triggerType:TriggerType=TriggerType.MANUAL,val temperatureThreshold:Double?=null,
     val actions:List<AutomationAction>,val priority:Int=0,val createdAt:Long=0,val updatedAt:Long=0,
     val launchEvent:LaunchEvent=LaunchEvent.MOVEMENT,
+    val restartIntervalMinutes:Int=0,
 )
 object AutomationValidator {
     fun errors(rule:AutomationRule):List<String> = buildList {
         if(rule.name.isBlank())add("Введите название")
         if(rule.name.length>50)add("Не больше 50 символов в названии")
         if(rule.priority !in 0..10)add("Приоритет должен быть от 0 до 10")
+        if(rule.restartIntervalMinutes !in AUTOMATION_RESTART_INTERVALS)add("Выберите допустимую паузу перед повторным запуском")
         if(rule.actions.isEmpty())add("Добавьте хотя бы одно устройство")
         if(rule.actions.map {it.component}.distinct().size!=rule.actions.size)add("Устройство можно добавить только один раз")
         when(rule.triggerType) {
@@ -103,7 +107,10 @@ object AutomationValidator {
     }
     fun requireValid(rule:AutomationRule) {require(errors(rule).isEmpty()){errors(rule).joinToString(". ")}}
 }
-data class AutomationSession(val id:UUID,val startedAt:Long,val launchEvent:LaunchEvent=LaunchEvent.MOVEMENT)
+data class AutomationSession(
+    val id:UUID,val startedAt:Long,val launchEvent:LaunchEvent=LaunchEvent.MOVEMENT,
+    val engineOffMillis:Long?=null,
+)
 enum class TemperatureSource { MOCK, DESAY_VDS }
 data class OutsideTemperature(val celsius:Double,val measuredAt:Long,val source:TemperatureSource=TemperatureSource.MOCK) {
     fun fresh(now:Long)=celsius.isFinite()&&celsius in -60.0..60.0&&now-measuredAt in 0..(if(source==TemperatureSource.DESAY_VDS)15_000L else MAX_AGE)
@@ -120,6 +127,7 @@ enum class AutomationRunStatus(val title:String) {
     PARTIAL("Отправка прервана"), INTERRUPTED("Выполнение прервано"),
     PENDING("Ожидает"), SIMULATED("Выполнено в MOCK"), NO_CHANGES("Изменения не нужны"),
     CONDITION_NOT_MET("Условие не выполнено"), NO_TEMPERATURE("Нет свежей температуры"),
+    RESTART_TOO_SOON("Короткая остановка"),
     CONFLICT("Уступила приоритет"), INVALID("Ошибка правила"), NO_CONNECTION("Нет связи"),
     COMPONENT_UNAVAILABLE("Компонент недоступен"), UNKNOWN_STATE("Состояние неизвестно"),
     UNSAFE("Небезопасные условия"), STATE_CONFLICT("Конфликт режимов"), ERROR("Ошибка выполнения")

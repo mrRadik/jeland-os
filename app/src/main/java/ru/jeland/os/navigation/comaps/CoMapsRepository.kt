@@ -26,7 +26,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
 data class CoMapsRegion(val id:String,val name:String,val parent:String,val bytes:Long,val status:Int,val progress:Float,val children:Boolean,val error:Int)
-data class CoMapsResult(val index:Int,val place:NavigationPlace,val suggestion:String?=null)
+data class CoMapsResult(val index:Int,val place:NavigationPlace,val suggestion:String?=null,val timestamp:Long=0)
 
 /** Application-scoped local engine; shared route/GPS for full map and home widget. */
 class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voice:NavigationVoice) {
@@ -64,6 +64,9 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
     private var followJob:Job?=null
     private var centeredForFollow=false
     private var followNeedsZoom=true
+    private val drivingZoom=CoMapsDrivingZoom()
+    private var appliedDrivingZoom:Int?=null
+    private var automaticZoom=true
     private val journey=CoMapsGuidanceSession()
     private val routeUpdate=CoMapsRouteUpdate()
     private var routeRequested=false
@@ -82,6 +85,10 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         if(surfaceVisible&&!routeTransition&&!changingFollow&&(!pendingFollow||centeredForFollow)&&mode in listOf(LocationState.NOT_FOLLOW,LocationState.NOT_FOLLOW_NO_POSITION)) {
             following.value=false;pendingFollow=false;centeredForFollow=false
         }
+        if(mode==LocationState.FOLLOW&&following.value) {
+            pendingFollow=true
+            applyPendingFollow()
+        }
     }
     val locationHelper:LocationHelper get()=checkNotNull(core).locationHelper
     private val placeListener=object:PlacePageActivationListener {
@@ -92,12 +99,47 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         override fun onPlacePageDeactivated() {}
         override fun onSwitchFullScreenMode() {}
     }
+    private var addressSearch=CoMapsAddressSearch("")
+    private var searchOrigin:GeoPoint?=null
+    private var prefixQuery:String?=null
+    private var firstSearchResults=emptyList<CoMapsResult>()
+    private var latestSearchResults=emptyList<CoMapsResult>()
     private val searchListener=object:SearchListener {
         override fun onResultsUpdate(items:Array<SearchResult>,time:Long) {
             if(time!=timestamp)return
-            results.value=items.mapIndexed {index,result->CoMapsResult(index,NavigationPlace(result.name,GeoPoint(result.lat,result.lon),locality=result.description?.region.orEmpty()),result.suggestion)}
+            val distance=FloatArray(1)
+            latestSearchResults=items.mapIndexed {index,result->
+                val point=GeoPoint(result.lat,result.lon)
+                val title=result.getTitle(app)
+                val address=coMapsAddress(title)
+                val region=result.description?.region.orEmpty()
+                val locality=if(address!=null&&region.startsWith(title,true))region.drop(title.length).trimStart(',', ' ')else region
+                val metres=searchOrigin?.takeIf {result.suggestion==null&&ru.jeland.os.core.validCoordinates(point.latitude,point.longitude)}?.let {origin->
+                    Location.distanceBetween(origin.latitude,origin.longitude,point.latitude,point.longitude,distance)
+                    distance[0].toDouble()
+                }
+                CoMapsResult(index,NavigationPlace(title,point,kind=if(address==null)"point"else"address",locality=locality,distanceMetres=metres),
+                    result.suggestion,time)
+            }
+            results.value=addressSearch.rank(latestSearchResults+firstSearchResults)
         }
-        override fun onResultsEnd(time:Long){if(time==timestamp)searching.value=false}
+        override fun onResultsEnd(time:Long) {
+            if(time!=timestamp)return
+            val prefix=prefixQuery
+            prefixQuery=null
+            if(prefix==null) {
+                searching.value=false
+                return
+            }
+            firstSearchResults=latestSearchResults
+            latestSearchResults=emptyList()
+            searchJob=scope.launch {
+                yield()
+                if(time!=timestamp)return@launch
+                timestamp=SystemClock.elapsedRealtimeNanos()
+                if(!runNativeSearch(prefix))searching.value=false
+            }
+        }
     }
     private val storageListener=object:MapManager.StorageCallback {
         override fun onStatusChanged(data:List<MapManager.StorageCallbackData>) {
@@ -199,17 +241,24 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
                     storageSubscription=MapManager.nativeSubscribe(storageListener)
                     // The published binary bundles default/vehicle style assets.
                     MapMode.set(MapMode.Default);Framework.nativeSwitchToUsingVehicleStyle(true)
-                    Framework.nativeSetAutoZoomEnabled(true)
+                    Framework.nativeSetCarScreenMode(true)
+                    Framework.nativeSetAutoZoomEnabled(false)
                     folder.value=MapManager.nativeGetRoot();refreshMaps();resume()
                 }
             }
             scope.launch {gps.locationUpdates(1000).collect {location->
                 if(ready.value&&locationHelper.isActive){
-                    val engineLocation=if(BuildConfig.DEMO_FEATURES&&demoDriving.value)Location(location).apply {
-                        provider=locationHelper.savedLocation?.provider?:"gps"
-                    }else location
+                    val at=location.elapsedRealtimeNanos/1_000_000
+                    val course=gps.bearing.value
+                    val engineLocation=Location(location).apply {
+                        if(BuildConfig.DEMO_FEATURES&&location.provider=="jeland-demo")provider=locationHelper.savedLocation?.provider?:"gps"
+                        // The pinned engine treats 0 as a missing bearing. Keep a valid north course.
+                        if(course==null)removeBearing()else bearing=course.toFloat().coerceAtLeast(.001f)
+                    }
+                    if(location.hasAccuracy()&&location.accuracy<=50f&&location.hasSpeed())drivingZoom.update(location.speed.toDouble(),at)
                     gpsListener?.onLocationChanged(engineLocation);delay(40)
                     applyPendingFollow()
+                    applyDrivingZoom()
                     if(state.value.active)updateGuidance(location)
                 }
             }}
@@ -223,9 +272,9 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
     fun theme(dark:Boolean){if(ready.value)MapAppearance.set(if(dark)MapAppearance.Dark else MapAppearance.Light)}
     fun follow() {
         following.value=true;pendingFollow=true;centeredForFollow=false;followNeedsZoom=true
+        automaticZoom=true;appliedDrivingZoom=null
         if(!ready.value)return
         Framework.nativeDeactivateMapSelectionCircle(false)
-        Framework.nativeSetAutoZoomEnabled(true)
         resume();applyPendingFollow()
     }
     fun setFollowing(enabled:Boolean) {
@@ -244,7 +293,6 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         val fix=locationHelper.savedLocation?:return
         val age=(SystemClock.elapsedRealtimeNanos()-fix.elapsedRealtimeNanos)/1_000_000
         if(age !in 0..30_000||!fix.hasAccuracy()||fix.accuracy>100)return
-        val hasCourse=fix.hasBearing()&&fix.hasSpeed()&&fix.speed>=1f
         followJob=scope.launch {
             changingFollow=true
             try {
@@ -253,7 +301,9 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
                     // browsing a country/world overview. Do this once, never
                     // on each GPS update or surface transfer.
                     followNeedsZoom=false
-                    Framework.nativeZoomToPoint(fix.latitude,fix.longitude,if(journey.started)17 else 16,false)
+                    val zoom=drivingZoom.level
+                    Framework.nativeZoomToPoint(fix.latitude,fix.longitude,zoom,false)
+                    appliedDrivingZoom=zoom
                     delay(100)
                 }
                 repeat(5) {
@@ -265,7 +315,13 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
                         routeTransition=false
                         // At rest there may be no trustworthy course. Stay
                         // centered; a later moving fix completes rotation.
-                        if(!hasCourse)return@launch
+                        val latest=locationHelper.savedLocation?:return@launch
+                        if(gps.bearing.value==null&&!(latest.hasBearing()&&latest.hasSpeed()&&latest.speed>=1f))return@launch
+                        if(automaticZoom&&!journey.started) {
+                            val zoom=drivingZoom.level
+                            Framework.nativeZoomToPoint(latest.latitude,latest.longitude,zoom,false)
+                            appliedDrivingZoom=zoom
+                        }
                     }
                     LocationState.nativeSwitchToNextMode()
                     // Camera state is updated by the renderer asynchronously.
@@ -278,11 +334,20 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
             }finally {changingFollow=false}
         }
     }
+    private fun applyDrivingZoom() {
+        if(!automaticZoom||!following.value||!surfaceVisible||followNeedsZoom||changingFollow||routeTransition||!CoMap.isEngineCreated())return
+        if(LocationState.getMode() !in listOf(LocationState.FOLLOW,LocationState.FOLLOW_AND_ROTATE))return
+        val target=drivingZoom.level
+        if(appliedDrivingZoom==target)return
+        val fix=locationHelper.savedLocation?:return
+        Framework.nativeZoomToPoint(fix.latitude,fix.longitude,target,true)
+        appliedDrivingZoom=target
+    }
     fun zoom(delta:Int) {
         if(!ready.value||!CoMap.isEngineCreated())return
         // Manual scale stays chosen while position following continues. The
         // recenter button explicitly restores the speed-dependent auto zoom.
-        Framework.nativeSetAutoZoomEnabled(false)
+        automaticZoom=false
         followNeedsZoom=false
         if(delta>0)CoMap.zoomIn()else CoMap.zoomOut()
     }
@@ -294,17 +359,32 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
     }
     fun choose(result:CoMapsResult) {
         if(!result.suggestion.isNullOrBlank()){search(result.suggestion);return}
-        select(result.place);SearchEngine.INSTANCE.showResult(result.index)
+        select(result.place.copy(distanceMetres=null))
+        if(result.timestamp==timestamp)SearchEngine.INSTANCE.showResult(result.index)
     }
     fun clearSelection(){if(!state.value.active){if(state.value.calculating)stop(false);approach.value=null;selected.value=null;state.value=state.value.copy(arrived=false);SearchEngine.INSTANCE.cancel();Framework.nativeDeactivatePopup()}}
     fun search(query:String) {
         searchJob?.cancel();timestamp=SystemClock.elapsedRealtimeNanos();results.value=emptyList();searching.value=false
-        if(!ready.value||query.trim().length<2)return
+        if(!ready.value)return
+        SearchEngine.INSTANCE.cancel()
+        val term=query.trim()
+        if(term.length<2)return
         searchJob=scope.launch {
             delay(250);searching.value=true
-            val position=gps.position.value
-            if(!SearchEngine.INSTANCE.search(app,query.trim(),false,timestamp,position!=null,position?.latitude?:0.0,position?.longitude?:0.0))searching.value=false
+            addressSearch=CoMapsAddressSearch(term)
+            searchOrigin=gps.searchOrigin()
+            firstSearchResults=emptyList();latestSearchResults=emptyList()
+            prefixQuery=addressSearch.prefixQuery?.takeUnless {it.equals(term,true)}
+            if(!runNativeSearch(term)) {
+                val prefix=prefixQuery
+                prefixQuery=null
+                if(prefix==null||!runNativeSearch(prefix))searching.value=false
+            }
         }
+    }
+    private fun runNativeSearch(query:String):Boolean {
+        val position=searchOrigin
+        return SearchEngine.INSTANCE.search(app,query,false,timestamp,position!=null,position?.latitude?:0.0,position?.longitude?:0.0)
     }
     fun build(from:GeoPoint?=null) {
         if(!ready.value||state.value.calculating)return
@@ -364,18 +444,17 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         followJob?.cancel();changingFollow=true
         searchJob?.cancel();SearchEngine.INSTANCE.cancel()
         Framework.nativeDeactivatePopup();Framework.nativeDeactivateMapSelectionCircle(false)
-        val fix=locationHelper.savedLocation
+        automaticZoom=true;appliedDrivingZoom=null
         Framework.nativeSet3dMode(true,false)
-        Framework.nativeSetAutoZoomEnabled(true)
-        if(fix!=null){Framework.nativeZoomToPoint(fix.latitude,fix.longitude,17,false);followNeedsZoom=false}
-        else followNeedsZoom=true
+        locationHelper.savedLocation?.let {Framework.nativeZoomToPoint(it.latitude,it.longitude,drivingZoom.level,false)}
+        followNeedsZoom=false
         state.value=state.value.copy(preview=false)
         RoutingController.get().start()
         voice.prepare();voice.journey(NavigationJourneyEvent.STARTED)
         if(BuildConfig.DEMO_FEATURES&&demoDriving.value)playDemoRoute()
         followJob=scope.launch {
-            delay(250)
-            changingFollow=false;followJob=null;applyPendingFollow()
+            delay(850)
+            changingFollow=false;followJob=null;applyPendingFollow();applyDrivingZoom()
         }
     }
     internal fun updateGuidance(location:Location?=null) {
@@ -455,7 +534,7 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
             }
         }
     }
-    private fun endDemo(){demoPendingDownload=false;demoJob?.cancel();if(demoDriving.value){demoDriving.value=false;gps.endDemo();gps.start()}}
+    private fun endDemo(){demoPendingDownload=false;demoJob?.cancel();if(demoDriving.value){demoDriving.value=false;gps.endDemo();drivingZoom.reset();gps.start()}}
     fun refreshMaps() {
         if(!ready.value)return
         val items=mutableListOf<CountryItem>();MapManager.nativeListItems(folder.value,0.0,0.0,false,false,items)

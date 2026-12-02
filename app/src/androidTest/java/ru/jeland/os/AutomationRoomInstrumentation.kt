@@ -62,7 +62,7 @@ class AutomationRoomInstrumentation {
             old.execSQL("INSERT INTO automation_session_pointer VALUES (1,?,40)",arrayOf(sessionId.toString()))
             old.version=1
         }
-        val db=Room.databaseBuilder(context,AutomationDatabase::class.java,filename).addMigrations(AutomationDatabase.MIGRATION_1_2,AutomationDatabase.MIGRATION_2_3,AutomationDatabase.MIGRATION_3_4).build()
+        val db=Room.databaseBuilder(context,AutomationDatabase::class.java,filename).addMigrations(AutomationDatabase.MIGRATION_1_2,AutomationDatabase.MIGRATION_2_3,AutomationDatabase.MIGRATION_3_4,AutomationDatabase.migration4To5()).build()
         try {
             val repo=RoomAutomationRepository(db)
             val migrated=repo.find(seatsId)!!
@@ -100,10 +100,10 @@ class AutomationRoomInstrumentation {
         val db=Room.inMemoryDatabaseBuilder(context,AutomationDatabase::class.java).build()
         try {
             val repo=RoomAutomationRepository(db)
-            val engine=repo.save(rule("Прогрев").copy(launchEvent=LaunchEvent.ENGINE_START),true)
+            val engine=repo.save(rule("Прогрев").copy(launchEvent=LaunchEvent.ENGINE_START,restartIntervalMinutes=30),true)
             val motion=repo.save(rule("Движение").copy(launchEvent=LaunchEvent.MOVEMENT),true)
             assertEquals(engine,repo.find(engine.id));assertEquals(motion,repo.find(motion.id))
-            val engineSession=AutomationSession(UUID.randomUUID(),1,LaunchEvent.ENGINE_START)
+            val engineSession=AutomationSession(UUID.randomUUID(),1,LaunchEvent.ENGINE_START,600_000)
             assertEquals(listOf(engine),repo.claimSession(engineSession))
             assertEquals(listOf(motion),repo.claimSession(AutomationSession(UUID.randomUUID(),2,LaunchEvent.MOVEMENT)))
             repo.setCurrent(engineSession);assertEquals(engineSession,repo.current())
@@ -130,10 +130,11 @@ class AutomationRoomInstrumentation {
             old.execSQL("INSERT INTO automation_runs VALUES (?,?,'Старый сценарий','SIMULATED','История','commands',45)",arrayOf(trip.toString(),id.toString()))
             old.execSQL("INSERT INTO automation_session_pointer VALUES (1,?,40)",arrayOf(trip.toString()));old.version=3
         }
-        val db=Room.databaseBuilder(context,AutomationDatabase::class.java,filename).addMigrations(AutomationDatabase.MIGRATION_3_4).build()
+        val db=Room.databaseBuilder(context,AutomationDatabase::class.java,filename).addMigrations(AutomationDatabase.MIGRATION_3_4,AutomationDatabase.migration4To5(20)).build()
         try {
             val repo=RoomAutomationRepository(db);val rule=repo.find(id)!!
             assertEquals(LaunchEvent.MOVEMENT,rule.launchEvent);assertEquals(41L,rule.createdAt);assertEquals(42L,rule.updatedAt)
+            assertEquals(20,rule.restartIntervalMinutes)
             assertEquals(listOf(SteeringWheelAction.HEAT_ON),rule.actions);assertEquals("История",repo.runs(trip).single().message)
             assertEquals(AutomationSession(trip,40),repo.current());assertNull(repo.claimSession(AutomationSession(trip,40)))
             assertTrue(repo.claimSession(AutomationSession(UUID.randomUUID(),50,LaunchEvent.ENGINE_START))!!.isEmpty())
@@ -166,7 +167,7 @@ class AutomationRoomInstrumentation {
             old.execSQL("INSERT INTO automation_session_pointer VALUES (1,?,40)",arrayOf(session.toString()))
             old.version=2
         }
-        var db=Room.databaseBuilder(context,AutomationDatabase::class.java,filename).addMigrations(AutomationDatabase.MIGRATION_2_3,AutomationDatabase.MIGRATION_3_4).build()
+        var db=Room.databaseBuilder(context,AutomationDatabase::class.java,filename).addMigrations(AutomationDatabase.MIGRATION_2_3,AutomationDatabase.MIGRATION_3_4,AutomationDatabase.migration4To5()).build()
         try {
             var repo=RoomAutomationRepository(db);val migrated=repo.find(id)!!
             assertEquals(listOf(SunshadeAction.OPEN_HALF,SeatAction(ComponentType.DRIVER_SEAT,SeatLevel.LEVEL_2,SeatLevel.OFF),

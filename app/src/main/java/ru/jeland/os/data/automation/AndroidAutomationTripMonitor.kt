@@ -110,10 +110,11 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
     private fun observeEngine(state:VehicleLinkState) {
         val now=SystemClock.elapsedRealtime()
         val sample=state.raw[VdsKey(VerifiedVehicleProtocol.INFO,74)]?:return
+        val wallMillis=System.currentTimeMillis()
         val power=state.raw[VdsKey(VerifiedVehicleProtocol.INFO,13)]?.takeIf {now-it.receivedMillis in 0..15_000}?.values?.singleOrNull()
         onEngineSample(sample.values?.singleOrNull(),power,sample.receivedMillis)
         val wasRunning=engineGate.cycleId!=null
-        runCatching {engineGate.sample(sample.values?.singleOrNull(),power,sample.receivedMillis,now,enabled)}
+        runCatching {engineGate.sample(sample.values?.singleOrNull(),power,sample.receivedMillis,now,enabled,wallMillis)}
             .onSuccess {id->
                 if(wasRunning&&engineGate.cycleId==null){
                     onTripEnded()
@@ -122,7 +123,8 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
                 }
                 if(id!=null) {
                     publish("Работа двигателя подтверждена. Выполняем сценарии запуска двигателя один раз.")
-                    onTripStarted(AutomationSession(java.util.UUID.fromString(id),System.currentTimeMillis(),LaunchEvent.ENGINE_START))
+                    onTripStarted(AutomationSession(java.util.UUID.fromString(id),wallMillis,LaunchEvent.ENGINE_START,
+                        engineGate.engineOffMillis(wallMillis)))
                 }
             }.onFailure {publish("Не удалось сохранить цикл двигателя. Автоматические команды не запускаются.")}
     }
@@ -185,7 +187,8 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
             val id=result.getOrNull()
             if(id!=null){
                 publish("Начало поездки подтверждено. Выполняем подходящие сценарии один раз.")
-                onTripStarted(AutomationSession(java.util.UUID.fromString(id),System.currentTimeMillis()))
+                onTripStarted(AutomationSession(java.util.UUID.fromString(id),wallTime,LaunchEvent.MOVEMENT,
+                    engineGate.engineOffMillis(wallTime)))
             }
             else if(gate.phase!=previous)publish(when(gate.phase) {
                 TripStartPhase.READY->"Остановка зафиксирована. Ждём начала движения."
@@ -210,7 +213,8 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
             if(mode in listOf(26,40)&&previous !in listOf(26,40)) {
                 onVehicleSleeping()
                 onInvalidated()
-                runCatching {gate.vehicleSlept();engineGate.vehicleSlept()}.onSuccess {publish("Штатная система подтвердила сон ГУ. Ждём следующего запуска.")}
+                runCatching {gate.vehicleSlept();engineGate.vehicleSlept(System.currentTimeMillis().takeUnless {initial})}
+                    .onSuccess {publish("Штатная система подтвердила сон ГУ. Ждём следующего запуска.")}
                     .onFailure {publish("Завершение поездки не сохранено; повторный запуск не разрешаем.")}
             }
         }

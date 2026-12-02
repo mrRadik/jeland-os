@@ -30,7 +30,7 @@ internal fun clusterIslandNotice(state:ClusterPanelState,labels:ClusterLabels,ro
 internal class ClusterIslandPainter(private val assets:ClusterOemAssets) {
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
     private val bounds=Rect()
-    private val roadSymbols=ClusterRoadAlertSymbols()
+    private val roadSymbols=ClusterRoadAlertSymbols(assets)
     private val regular=Typeface.create("sans-serif",Typeface.NORMAL)
     private val medium=Typeface.create("sans-serif-medium",Typeface.NORMAL)
     private fun lines(notice:ClusterIslandNotice):List<String> {
@@ -77,8 +77,9 @@ internal class ClusterIslandPainter(private val assets:ClusterOemAssets) {
         paint.color=ColorUtils.setAlphaComponent(accent,90);paint.strokeWidth=1f
         for(x in listOf(925f,1123f))c.drawLine(x,28f,x,60f,paint)
         if(readouts) {
-            centered(c,clock,818f,44f,37f,text);centered(c,state.gear?:"—",1024f,44f,52f,text)
-            val outside=state.outside?.let {String.format(Locale.getDefault(),if(it%1.0==0.0)"%.0f °C"else"%.1f °C",it)}?:"— °C"
+            val unavailable=if(labels.km=="km")"N/A"else"Н/Д"
+            centered(c,clock,818f,44f,37f,text);centered(c,state.gear?:unavailable,1024f,44f,if(state.gear==null)30f else 52f,text)
+            val outside=state.outside?.let {String.format(Locale.getDefault(),if(it%1.0==0.0)"%.0f °C"else"%.1f °C",it)}?:unavailable
             centered(c,outside,1230f,44f,33f,text)
         }
         if(notice!=null&&p>.001f) {

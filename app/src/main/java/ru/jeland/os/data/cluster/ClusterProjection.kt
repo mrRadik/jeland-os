@@ -31,7 +31,11 @@ internal interface ClusterOutputHost {
     fun rebuildOutput()
     fun finishOutput()
 }
-data class ClusterOutput(val design:ClusterDesign,val accent:ClusterAccent,val colorMode:ClusterColorMode,val tripPeriod:ClusterTripPeriod=ClusterTripPeriod.SINCE_START)
+data class ClusterOutput(val design:ClusterDesign,val accent:ClusterAccent,val colorMode:ClusterColorMode,val tripPeriod:ClusterTripPeriod=ClusterTripPeriod.SINCE_START,
+                         val navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP)
+
+internal const val CLUSTER_SELF_TEST_MILLIS=6_000L
+internal data class ClusterSelfTest(val endsAt:Long,val showOnCluster:Boolean)
 
 class ClusterProjection internal constructor(
     private val app:Context,
@@ -69,6 +73,26 @@ class ClusterProjection internal constructor(
     val status=mutable.asStateFlow()
     private val output=MutableStateFlow<ClusterOutput?>(null)
     val applied=output.asStateFlow()
+    private val selfTestRequest=MutableStateFlow<ClusterSelfTest?>(null)
+    internal val selfTest=selfTestRequest.asStateFlow()
+    private val finishSelfTest=Runnable {selfTestRequest.value=null}
+
+    internal fun startSelfTest(parked:Boolean) {
+        if(selfTestRequest.value!=null)return
+        val canProject=parked&&!restoring&&activity.get()?.closing==false&&output.value!=null
+        selfTestRequest.value=ClusterSelfTest(SystemClock.elapsedRealtime()+CLUSTER_SELF_TEST_MILLIS,canProject)
+        handler.postDelayed(finishSelfTest,CLUSTER_SELF_TEST_MILLIS)
+    }
+
+    internal fun stopProjectedSelfTest() {
+        val request=selfTestRequest.value?.takeIf {it.showOnCluster}?:return
+        selfTestRequest.value=request.copy(showOnCluster=false)
+    }
+
+    internal fun cancelSelfTest() {
+        handler.removeCallbacks(finishSelfTest)
+        selfTestRequest.value=null
+    }
     private val listener=object:DisplayManager.DisplayListener {
         override fun onDisplayAdded(id:Int)=displayAdded(id)
         override fun onDisplayChanged(id:Int)=displayChanged(id)
@@ -104,14 +128,15 @@ class ClusterProjection internal constructor(
         require(design!=ClusterDesign.ORIGINAL)
         ClusterOutput(design,ClusterAccent.valueOf(checkNotNull(persisted.getString("active-accent",null))),
             ClusterColorMode.valueOf(checkNotNull(persisted.getString("active-color-mode",null))),
-            ClusterTripPeriod.fromStored(persisted.getString("active-trip-period",ClusterTripPeriod.SINCE_START.name).orEmpty()))
+            ClusterTripPeriod.fromStored(persisted.getString("active-trip-period",ClusterTripPeriod.SINCE_START.name).orEmpty()),
+            ClusterNavigationMode.fromStored(persisted.getString("active-navigation-mode",ClusterNavigationMode.MAP.name).orEmpty()))
     }.getOrNull()
     private fun saveOutput(value:ClusterOutput) {
         check(persisted.edit().putBoolean("owns-cluster",true).putString("active-design",value.design.name)
             .putString("active-accent",value.accent.name).putString("active-color-mode",value.colorMode.name)
-            .putString("active-trip-period",value.tripPeriod.name).commit())
+            .putString("active-trip-period",value.tripPeriod.name).putString("active-navigation-mode",value.navigationMode.name).commit())
     }
-    private fun clearSavedOutput(){persisted.edit().remove("active-design").remove("active-accent").remove("active-color-mode").remove("active-trip-period").commit()}
+    private fun clearSavedOutput(){persisted.edit().remove("active-design").remove("active-accent").remove("active-color-mode").remove("active-trip-period").remove("active-navigation-mode").commit()}
     private fun target():Int?=displays().let {ids->targetDisplay?.takeIf {it in ids}?:ids.firstOrNull {it!=Display.DEFAULT_DISPLAY}}
     fun show() {
         val prefs=preferences.state.value
@@ -123,7 +148,7 @@ class ClusterProjection internal constructor(
             mutable.value="Показ на ПП доступен при подключении к головному устройству"
             return
         }
-        val selected=ClusterOutput(prefs.clusterDesign,prefs.clusterAccent,prefs.clusterColorMode,prefs.clusterTripPeriod)
+        val selected=ClusterOutput(prefs.clusterDesign,prefs.clusterAccent,prefs.clusterColorMode,prefs.clusterTripPeriod,prefs.clusterNavigationMode)
         recoveryEnabled=true
         if(running&&targetDisplay==target) {
             saveOutput(selected);output.value=selected
@@ -239,6 +264,7 @@ class ClusterProjection internal constructor(
     }
     fun restoreStock() {
         if(restoring)return
+        stopProjectedSelfTest()
         restoring=true;recoveryEnabled=false
         clearSavedOutput() // A user-requested return must not be undone by process/wake recovery.
         handler.removeCallbacks(recover);recoveryScheduled=false;recovering=false;needsRecovery=false
@@ -278,14 +304,17 @@ class ClusterProjection internal constructor(
         }else requestRecovery("activity-resumed")
     }
     internal fun stopped(value:ClusterOutputHost) {
+        if(activity.get()===value)stopProjectedSelfTest()
         if(activity.get()===value&&!recovering)unavailable("activity-stopped")
     }
     internal fun detached(value:ClusterOutputHost) {
         if(activity.get()!==value)return
+        stopProjectedSelfTest()
         activity.clear()
         if(running&&!restoring&&!recovering){unavailable("activity-destroyed");requestRecovery("activity-destroyed")}
     }
     internal fun close() {
+        cancelSelfTest()
         if(registered){app.getSystemService(DisplayManager::class.java).unregisterDisplayListener(listener);app.unregisterReceiver(power);registered=false}
         handler.removeCallbacks(recover);recoveryScheduled=false
         recoveryTimeout?.let(handler::removeCallbacks);recoveryTimeout=null

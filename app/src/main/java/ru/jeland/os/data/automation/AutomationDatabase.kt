@@ -21,10 +21,11 @@ data class AutomationRuleRecord(
     @PrimaryKey val id:String,val name:String,val enabled:Boolean,val triggerType:TriggerType,
     val temperatureThreshold:Double?,val priority:Int,val createdAt:Long,val updatedAt:Long,
     @ColumnInfo(defaultValue="'MOVEMENT'") val launchEvent:LaunchEvent=LaunchEvent.MOVEMENT,
+    @ColumnInfo(defaultValue="0") val restartIntervalMinutes:Int=0,
 ) {
     companion object {
         fun from(r:AutomationRule)=AutomationRuleRecord(r.id.toString(),r.name,r.enabled,r.triggerType,
-            r.temperatureThreshold,r.priority,r.createdAt,r.updatedAt,r.launchEvent)
+            r.temperatureThreshold,r.priority,r.createdAt,r.updatedAt,r.launchEvent,r.restartIntervalMinutes)
     }
 }
 @Entity(tableName="automation_devices",primaryKeys=["ruleId","componentType"],indices=[Index("ruleId")],
@@ -54,7 +55,7 @@ data class AutomationRuleWithDevices(
     @Relation(parentColumn="id",entityColumn="ruleId") val devices:List<AutomationDeviceRecord>,
 ) {
     fun domain()=AutomationRule(UUID.fromString(rule.id),rule.name,rule.enabled,rule.triggerType,rule.temperatureThreshold,
-        devices.sortedBy {it.position}.map {it.domain()},rule.priority,rule.createdAt,rule.updatedAt,rule.launchEvent)
+        devices.sortedBy {it.position}.map {it.domain()},rule.priority,rule.createdAt,rule.updatedAt,rule.launchEvent,rule.restartIntervalMinutes)
 }
 @Entity(tableName="automation_sessions")
 data class AutomationSessionRecord(@PrimaryKey val id:String,val startedAt:Long,val finished:Boolean=false)
@@ -68,7 +69,8 @@ data class AutomationRunRecord(
 }
 @Entity(tableName="automation_session_pointer")
 data class AutomationSessionPointer(@PrimaryKey val singleton:Int=1,val sessionId:String,val startedAt:Long,
-    @ColumnInfo(defaultValue="'MOVEMENT'") val launchEvent:LaunchEvent=LaunchEvent.MOVEMENT)
+    @ColumnInfo(defaultValue="'MOVEMENT'") val launchEvent:LaunchEvent=LaunchEvent.MOVEMENT,
+    val engineOffMillis:Long?=null)
 class AutomationConverters {
     @TypeConverter fun launch(value:String):LaunchEvent=LaunchEvent.valueOf(value)
     @TypeConverter fun launch(value:LaunchEvent):String=value.name
@@ -105,7 +107,7 @@ interface AutomationDao {
     @Insert(onConflict=OnConflictStrategy.REPLACE) suspend fun setPointer(pointer:AutomationSessionPointer)
     @Query("SELECT * FROM automation_session_pointer WHERE singleton=1") suspend fun pointer():AutomationSessionPointer?
 }
-@Database(entities=[AutomationRuleRecord::class,AutomationDeviceRecord::class,AutomationSessionRecord::class,AutomationRunRecord::class,AutomationSessionPointer::class],version=4,exportSchema=true)
+@Database(entities=[AutomationRuleRecord::class,AutomationDeviceRecord::class,AutomationSessionRecord::class,AutomationRunRecord::class,AutomationSessionPointer::class],version=5,exportSchema=true)
 @TypeConverters(AutomationConverters::class)
 abstract class AutomationDatabase:RoomDatabase() {
     abstract fun automationDao():AutomationDao
@@ -131,8 +133,19 @@ abstract class AutomationDatabase:RoomDatabase() {
                 db.execSQL("ALTER TABLE automation_session_pointer ADD COLUMN launchEvent TEXT NOT NULL DEFAULT 'MOVEMENT'")
             }
         }
-        fun open(context:Context)=Room.databaseBuilder(context.applicationContext,AutomationDatabase::class.java,"jeland_automations.db")
-            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4).build()
+        fun migration4To5(previousIntervalMinutes:Int=0)=object:Migration(4,5) {
+            override fun migrate(db:SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE automation_rules ADD COLUMN restartIntervalMinutes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE automation_session_pointer ADD COLUMN engineOffMillis INTEGER")
+                // Preserve a configured global interval from the preview on existing automatic rules.
+                if(previousIntervalMinutes>0&&previousIntervalMinutes in AUTOMATION_RESTART_INTERVALS) {
+                    db.execSQL("UPDATE automation_rules SET restartIntervalMinutes=? WHERE triggerType<>'MANUAL'",
+                        arrayOf(previousIntervalMinutes))
+                }
+            }
+        }
+        fun open(context:Context,previousIntervalMinutes:Int=0)=Room.databaseBuilder(context.applicationContext,AutomationDatabase::class.java,"jeland_automations.db")
+            .addMigrations(MIGRATION_1_2,MIGRATION_2_3,MIGRATION_3_4,migration4To5(previousIntervalMinutes)).build()
     }
 }
 class RoomAutomationRepository(private val db:AutomationDatabase,private val clock:()->Long=System::currentTimeMillis):AutomationRepository,AutomationSessionStore {
@@ -167,6 +180,7 @@ class RoomAutomationRepository(private val db:AutomationDatabase,private val clo
     override suspend fun record(run:AutomationRun){check(dao.updateRun(AutomationRunRecord.from(run))==1){"Session must be claimed before execution"}}
     override suspend fun runs(session:UUID)=dao.runs(session.toString()).map {it.domain()}
     override suspend fun finish(session:UUID)=dao.finish(session.toString())
-    override suspend fun current()=dao.pointer()?.let {AutomationSession(UUID.fromString(it.sessionId),it.startedAt,it.launchEvent)}
-    override suspend fun setCurrent(session:AutomationSession)=dao.setPointer(AutomationSessionPointer(sessionId=session.id.toString(),startedAt=session.startedAt,launchEvent=session.launchEvent))
+    override suspend fun current()=dao.pointer()?.let {AutomationSession(UUID.fromString(it.sessionId),it.startedAt,it.launchEvent,it.engineOffMillis)}
+    override suspend fun setCurrent(session:AutomationSession)=dao.setPointer(AutomationSessionPointer(sessionId=session.id.toString(),startedAt=session.startedAt,
+        launchEvent=session.launchEvent,engineOffMillis=session.engineOffMillis))
 }

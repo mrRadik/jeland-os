@@ -1,6 +1,8 @@
 package ru.jeland.os
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -21,6 +23,27 @@ import java.io.File
 
 class ClusterStable118VisualInstrumentation {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+    @Test fun sportPlateRevealsAccentThroughRedLightOnly() {
+        val resources=ui.activity.resources
+        val original=BitmapFactory.decodeResource(resources,R.drawable.cluster_background_sport)
+        val light=BitmapFactory.decodeResource(resources,R.drawable.cluster_background_sport_light)
+        val plate=Bitmap.createBitmap(2048,768,Bitmap.Config.ARGB_8888)
+        val housing=SculptedClusterHousing(resources)
+        try {
+            val highlightX=1488
+            val highlightY=725
+            val originalRed=original.getPixel(highlightX,highlightY)
+            val neutral=original.getPixel(300,350)
+            housing.draw(Canvas(plate),ClusterDesign.SPORT,true,android.graphics.Color.RED,false)
+            assertEquals(originalRed,plate.getPixel(highlightX,highlightY))
+            assertEquals(neutral,plate.getPixel(300,350))
+            housing.draw(Canvas(plate),ClusterDesign.SPORT,false,android.graphics.Color.GREEN,false)
+            val green=plate.getPixel(highlightX,highlightY)
+            assertTrue(android.graphics.Color.green(green)>230&&android.graphics.Color.red(green)<12)
+            assertEquals(light.getPixel(300,350),plate.getPixel(300,350))
+            assertNotEquals(neutral,plate.getPixel(300,350))
+        }finally {original.recycle();light.recycle();plate.recycle();housing.close()}
+    }
     @Test fun permanentIndicatorsAndMessageOverlayInEveryDesignAndTheme() {
         val ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context
         val native=ClusterPpsBatch.parse(ctx.assets.open("cluster-pps/field-warm.txt").bufferedReader().use {it.readText()}).telemetry(19_900)
@@ -44,6 +67,22 @@ class ClusterStable118VisualInstrumentation {
             ui.runOnIdle {design.value=d;dark.value=night;popup.value=message};ui.waitForIdle()
             ui.onNodeWithTag("cluster-header-gear").assertTextEquals("D")
             ui.onNodeWithTag("cluster-header-clock").assertTextEquals("20:35")
+            if(d==ClusterDesign.SPORT) {
+                val cluster=ui.onNodeWithTag("reference-cluster").fetchSemanticsNode().boundsInRoot
+                val music=ui.onNodeWithTag("cluster-music").fetchSemanticsNode().boundsInRoot
+                val dial=ClusterGeometry.dials(d).single()
+                val dialTop=cluster.top+cluster.height*(dial.y-dial.ry)/768f
+                assertTrue("Music sits above the dial",music.bottom<dialTop)
+                assertEquals(cluster.top+cluster.height*ClusterGeometry.SPORT_TRIP_TITLE_TOP/768f,music.top,2f)
+                val mapTop=checkNotNull(clusterMapBounds(d,guidance=false)).top
+                assertEquals(music.top,cluster.top+cluster.height*mapTop/768f,2f)
+                assertEquals(cluster.center.x,music.center.x,2f)
+                assertEquals(.75f,(ClusterGeometry.SPORT_DIAL_BOTTOM-dial.y+dial.ry)/(dial.ry*2),.001f)
+                val middle=ClusterSegments.sidePoint(.5f,false)
+                assertTrue(ClusterSegments.sidePoint(0f,false).x-middle.x>40f)
+                assertTrue(ClusterSegments.sidePoint(1f,false).x-middle.x>40f)
+                assertEquals(2048f,middle.x+ClusterSegments.sidePoint(.5f,true).x,.01f)
+            }
             val image=ui.onNodeWithTag("reference-cluster").captureToImage().asAndroidBitmap()
             File(folder,"${d.name.lowercase()}-${if(night)"dark"else"light"}-${if(message)"message"else"normal"}.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
         }

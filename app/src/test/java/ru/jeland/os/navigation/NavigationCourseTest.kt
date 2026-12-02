@@ -30,6 +30,7 @@ class NavigationCourseTest {
         assertEquals(270.0,t.update(origin,2000,0.0,0.0,5.0)!!,.01)
         assertEquals(270.0,t.update(point(north=2.0),3000,0.0,0.0,5.0)!!,.01)
         assertEquals(270.0,t.update(point(east=-2.0),4000,null,null,5.0)!!,.01)
+        assertEquals(270.0,t.update(point(north=30.0),5000,0.0,0.0,5.0)!!,.01)
     }
     @Test fun poorFixDoesNotInventCourseFromDisplacement() {
         val t=tracker();t.update(origin,1000,270.0,8.0,5.0)

@@ -24,6 +24,7 @@ data class VehicleLinkState(
     val lastCommand: String? = null, val raw: Map<VdsKey, RawVehicleSample> = emptyMap(),
     val userMessage: String? = null,
     val clusterTelemetry: QnxClusterTelemetry = QnxClusterTelemetry(),
+    val fuelRangeKm: Int? = null,
 )
 data class VdsWrite(val key: VdsKey, val value: Int, val feedback: VdsKey = key, val expected: Int? = null)
 val VehicleState.shadeSummary: String get()=if(!live)shade.title else when(shadeRaw?.singleOrNull()) {

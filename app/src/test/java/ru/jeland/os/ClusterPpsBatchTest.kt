@@ -40,6 +40,25 @@ class ClusterPpsBatchTest {
         val p=ClusterPanelState.from(UiState(car=car),null,null,20_000)
         assertNull(p.rpm);assertTrue(ClusterLamp.EPB in p.lamps)
     }
+    @Test fun panelHoldsTheLastCompleteFrameThenZerosReadoutsAndRecovers() {
+        val cache=ClusterReadoutCache()
+        val original=VehicleLinkState(demo=false,connected=true,clusterTelemetry=ClusterPpsBatch.parse(batch()).telemetry(20_000))
+        val panel=ClusterPanelState.from(UiState(car=original),null,null,20_000)
+        assertEquals(ClusterConnection.LIVE,cache.update(panel,original,20_000).connection)
+        val failed=original.copy(clusterTelemetry=original.clusterTelemetry.copy(interruptedAtMillis=20_100))
+        val held=cache.update(panel.copy(rpm=0.0),failed,20_700)
+        assertEquals(ClusterConnection.STALE,held.connection)
+        assertEquals(panel.rpm,held.rpm)
+        val warning=RawVehicleSample(fixture("a00d").let {ClusterPpsSnapshot.parse(it,49)},32_000)
+        val continuingWarnings=failed.copy(clusterTelemetry=failed.clusterTelemetry.copy(warnings=warning))
+        val zeroed=cache.update(panel,continuingWarnings,32_000)
+        assertEquals(ClusterConnection.LOST,zeroed.connection)
+        assertEquals(0.0,zeroed.rpm!!,0.0)
+        assertEquals(0.0,zeroed.speed!!,0.0)
+        assertTrue(ClusterLamp.EPB in zeroed.lamps)
+        val recovered=original.copy(clusterTelemetry=ClusterPpsBatch.parse(batch()).telemetry(32_030))
+        assertEquals(panel,cache.update(panel,recovered,32_030))
+    }
     @Test fun wrongObjectTruncationAndDuplicateChannelsAreRejected() {
         assertNull(ClusterPpsBatch.parse(batch(gauge=fixture("a000").replace("@a000","@a00d"))).gauge.bytes)
         assertNull(ClusterPpsBatch.parse(batch()+batch()).gauge.bytes)

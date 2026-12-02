@@ -8,6 +8,7 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.After
+import ru.jeland.os.core.DashboardStyle
 import ru.jeland.os.core.ThemeMode
 import java.io.File
 
@@ -17,7 +18,21 @@ class MusicTransitionInstrumentation {
 
     @Test fun pageInsetsAnimateWhileHeaderSidebarAndClimateStayInPlace() {
         val app=(ui.activity.application as JelandApplication).container
-        ui.runOnIdle {app.car.useVehicle(false);app.navigation.voice.setEnabled(false)}
+        val previous=app.preferences.state.value
+        val previousTheme=app.theme.mode.value
+        ui.runOnIdle {
+            app.car.useVehicle(false)
+            app.preferences.change(previous.copy(style=DashboardStyle.CLASSIC))
+        }
+        try {
+            checkTransitions(app)
+        } finally {
+            ui.mainClock.autoAdvance=true
+            ui.runOnIdle {app.preferences.change(previous);app.theme.setMode(previousTheme)}
+        }
+    }
+
+    private fun checkTransitions(app:ru.jeland.os.data.AppContainer) {
         for(theme in listOf(ThemeMode.DARK,ThemeMode.LIGHT)) {
             ui.mainClock.autoAdvance=true
             ui.runOnIdle {app.theme.setMode(theme)}
@@ -53,8 +68,34 @@ class MusicTransitionInstrumentation {
             ui.onNodeWithTag("nav-music").performClick();ui.mainClock.advanceTimeBy(500)
             ui.onAllNodesWithTag("full-music-player").assertCountEquals(1)
             assertEquals(dock,ui.onNodeWithTag("climate-bar").fetchSemanticsNode().boundsInRoot)
+            ui.onNodeWithTag("nav-settings").performClick()
+            ui.mainClock.advanceTimeBy(48)
+            val settings=ui.onNodeWithTag("settings-scroll").assertIsDisplayed()
+            val first=settings.captureToImage().asAndroidBitmap()
+            ui.mainClock.advanceTimeBy(240)
+            val settled=settings.captureToImage().asAndroidBitmap()
+            try {
+                assertStablePagePixels(first,settled)
+            } finally {
+                first.recycle()
+                settled.recycle()
+            }
+            ui.onAllNodesWithTag("full-music-player").assertCountEquals(0)
         }
-        ui.mainClock.autoAdvance=true
+    }
+
+    private fun assertStablePagePixels(first:Bitmap,settled:Bitmap) {
+        assertEquals(settled.width,first.width)
+        assertEquals(settled.height,first.height)
+        var changed=0
+        var sampled=0
+        val shifts=listOf(0,8,16)
+        for(y in 0 until first.height step 16)for(x in 0 until first.width step 16) {
+            val a=first.getPixel(x,y);val b=settled.getPixel(x,y)
+            if(shifts.any {shift->kotlin.math.abs((a ushr shift and 255)-(b ushr shift and 255))>20})changed++
+            sampled++
+        }
+        assertTrue("Page contents must be opaque from the first frame ($changed/$sampled changed)",changed*50<sampled)
     }
 
     private fun capture(name:String) {

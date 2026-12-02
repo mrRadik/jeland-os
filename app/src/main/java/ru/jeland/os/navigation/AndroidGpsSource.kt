@@ -23,10 +23,11 @@ class AndroidGpsSource(context:Context):AutoCloseable {
     val bearing=kotlinx.coroutines.flow.MutableStateFlow<Double?>(null)
     val status=kotlinx.coroutines.flow.MutableStateFlow("GPS не запрошен")
     private val listener=LocationListener {location->
-        last=location;position.value=GeoPoint(location.latitude,location.longitude);flow.tryEmit(location)
+        last=location;position.value=GeoPoint(location.latitude,location.longitude)
         bearing.value=courseTracker.update(GeoPoint(location.latitude,location.longitude),location.elapsedRealtimeNanos/1_000_000,
             location.bearing.toDouble().takeIf {location.hasBearing()},location.speed.toDouble().takeIf {location.hasSpeed()},
             location.accuracy.toDouble().takeIf {location.hasAccuracy()})
+        flow.tryEmit(location)
         @Suppress("DEPRECATION") val mocked=location.isFromMockProvider
         status.value="${if(mocked)"ТЕСТОВЫЙ GPS-провайдер"else"GNSS"} · точность ±${location.accuracy.toInt()} м"
     }
@@ -48,6 +49,11 @@ class AndroidGpsSource(context:Context):AutoCloseable {
         val demoFix=ru.jeland.os.BuildConfig.DEMO_FEATURES&&demo&&location.provider=="jeland-demo"
         return if((demoFix||!mocked&&location.provider==LocationManager.GPS_PROVIDER)&&age in 0..30000&&location.hasAccuracy()&&location.accuracy<=100)
             GeoPoint(location.latitude,location.longitude)else null
+    }
+    internal fun searchOrigin():GeoPoint? {
+        val fix=last?:return null
+        val age=(android.os.SystemClock.elapsedRealtimeNanos()-fix.elapsedRealtimeNanos)/1_000_000
+        return if(age in 0..30_000&&fix.hasAccuracy()&&fix.accuracy<=100)GeoPoint(fix.latitude,fix.longitude)else null
     }
     fun voiceMotion():NavigationVoiceMotion {
         val fix=last?:return NavigationVoiceMotion()

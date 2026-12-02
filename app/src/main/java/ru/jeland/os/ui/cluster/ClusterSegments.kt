@@ -34,8 +34,9 @@ internal object ClusterSegments {
     }
     fun sidePoint(fraction:Float,right:Boolean):PointF {
         val t=fraction.coerceIn(0f,1f);val u=1-t
-        val x=u*u*111+2*u*t*67+t*t*111
-        val y=u*u*236+2*u*t*395+t*t*565
+        // Follow the backplate's outside arcs with enough inset for the segmented scales.
+        val x=u*u*128+2*u*t*32+t*t*132
+        val y=236+329*t
         return PointF(if(right)2048-x else x,y)
     }
 }

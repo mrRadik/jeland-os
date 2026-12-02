@@ -22,8 +22,10 @@ android {
         applicationId = "ru.jeland.os"
         minSdk = 30
         targetSdk = 35
-        versionCode = 134
-        versionName = "1.4.0"
+        versionCode = 151
+        versionName = "1.4.4"
+        providers.gradleProperty("releaseVersionCode").orNull?.let { versionCode = it.toInt().also { code -> require(code > 0) } }
+        providers.gradleProperty("releaseVersionName").orNull?.let { versionName = it }
         // Native ARM64 on the HU, native x86_64 in BlueStacks (no ARM GL bridge).
         ndk { abiFilters += if(providers.gradleProperty("localDemoAbi").orNull=="x86_64")listOf("x86_64")else listOf("arm64-v8a", "x86_64") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

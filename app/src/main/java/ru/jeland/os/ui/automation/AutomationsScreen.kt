@@ -77,6 +77,8 @@ import kotlin.math.roundToInt
         Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             Text(rule.name,color=Jeland.colors.text,style=Jeland.heading)
             Label(rule.conditionSummary(),Modifier.testTag("automation-condition-${rule.id}"),small=true)
+            if(rule.triggerType!=TriggerType.MANUAL&&rule.restartIntervalMinutes>0)
+                Label("Пауза после выключения двигателя · ${rule.restartIntervalMinutes} мин",small=true,muted=true)
             rule.actions.forEach {action->
                 Row(Modifier.fillMaxWidth().testTag("automation-device-${rule.id}-${action.component.name.lowercase()}"),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
@@ -158,6 +160,17 @@ import kotlin.math.roundToInt
                     }
                     Label(if(draft.launchEvent==LaunchEvent.ENGINE_START)"После подтверждения работы двигателя, не дожидаясь движения. Для всех выбранных устройств, включая шторку."
                         else "После остановки и устойчивого начала движения. Открытие приложения на ходу не считается новым стартом.",small=true,muted=true)
+                    Label("Пауза после выключения двигателя")
+                    Label("Если запустить двигатель раньше, этот сценарий будет пропущен на всю поездку.",small=true,muted=true)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        for(minutes in AUTOMATION_RESTART_INTERVALS) {
+                            Control(if(minutes==0)"Без паузы"else "$minutes мин",
+                                Modifier.testTag("automation-restart-interval-$minutes"),
+                                selected=draft.restartIntervalMinutes==minutes,enabled=!state.loading&&!state.saving) {
+                                model.restartInterval(minutes)
+                            }
+                        }
+                    }
                 }
             }
             if(draft.trigger in listOf(TriggerType.BELOW,TriggerType.ABOVE))TemperatureTriggerEditor(draft.trigger,draft.threshold,!state.saving,model::trigger,model::threshold)

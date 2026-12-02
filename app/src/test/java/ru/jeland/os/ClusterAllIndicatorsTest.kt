@@ -29,6 +29,21 @@ class ClusterAllIndicatorsTest {
         assertTrue(ClusterIndicatorCatalog.active(frame(0,1,49,245,248,310)).isEmpty())
         assertTrue(ClusterIndicatorCatalog.active(frame()).isEmpty())
     }
+    @Test fun liveWarningRackRetainsEachStateThatHasNoDedicatedReadout() {
+        val mappedDriveModes=setOf(61,62,82,132,133,134,150)
+        for(icon in ClusterIndicatorCatalog.definitions) {
+            val active=QnxClusterTelemetryDecoder.warnings(frame(icon.bit))!!.indicators
+            val expectedBits=when {
+                icon.bit in setOf(107,108,200)->listOf(107)
+                icon.key.contains("SeatBelt")||icon.area==ClusterIndicatorArea.AUXILIARY||icon.bit in mappedDriveModes->emptyList()
+                else->listOf(icon.bit)
+            }
+            for(design in listOf(ClusterDesign.CLASSIC,ClusterDesign.NAVIGATION,ClusterDesign.SPORT)) {
+                val slots=ClusterIndicatorLayout.place(ClusterJ7Indicators.presentation(active),false,design)
+                assertEquals("${icon.key} in $design",expectedBits,slots.map {it.indicator.bit})
+            }
+        }
+    }
     @Test fun simultaneousWarningsWrapWithoutDroppingOrClippingAnyNamedState() {
         val active=ClusterIndicatorCatalog.active(frame(*ClusterIndicatorCatalog.definitions.map {it.bit}.toIntArray()))
         assertEquals(126,active.size)

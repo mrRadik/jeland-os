@@ -21,6 +21,7 @@ import ru.jeland.os.core.*
 import ru.jeland.os.localization.AppLocalization
 import ru.jeland.os.ui.MainViewModel
 import ru.jeland.os.ui.cluster.ClusterStage
+import ru.jeland.os.ui.cluster.ClusterSelfTestArtwork
 import ru.jeland.os.ui.cluster.rememberClusterPanelSnapshot
 import ru.jeland.os.ui.theme.JelandTheme
 import java.util.Date
@@ -48,6 +49,7 @@ class ClusterDisplayActivity:ComponentActivity(),ClusterOutputHost {
         })
         setContent {
             val output by dependencies.clusterProjection.applied.collectAsStateWithLifecycle()
+            val selfTest by dependencies.clusterProjection.selfTest.collectAsStateWithLifecycle()
             val selected=output
             if(selected==null){LaunchedEffect(Unit){finish()};return@setContent}
             val vm:MainViewModel=viewModel(factory=MainViewModel.Factory(dependencies))
@@ -65,13 +67,21 @@ class ClusterDisplayActivity:ComponentActivity(),ClusterOutputHost {
                 }
             }
             DisposableEffect(vm) {vm.resume();onDispose {vm.pause()}}
-            val panel=rememberClusterPanelSnapshot(state,trips.current,trips.speed,elapsed,selected.tripPeriod)
+            val panel=rememberClusterPanelSnapshot(state,trips.current,trips.speed,elapsed,selected.tripPeriod,dependencies.clusterReadouts)
+            val canTest=panel.canProjectSelfTest()&&state.car.clusterTelemetry.interruptedAtMillis==null
+            LaunchedEffect(selfTest?.showOnCluster,canTest) {
+                if(selfTest?.showOnCluster==true&&!canTest)dependencies.clusterProjection.stopProjectedSelfTest()
+            }
             AppLocalization(language.language.tag) {JelandTheme(state.dark,state.preferences.style) {
                 BoxWithConstraints(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
                     val width=minOf(maxWidth,maxHeight*(1920f/720f))
                     ClusterStage(panel,state.media,selected.design,state.dark,clock,vm,
                         Modifier.width(width).aspectRatio(1920f/720f).align(Alignment.Center),
-                        selected.accent,projection=true,colorMode=selected.colorMode)
+                        selected.accent,projection=true,colorMode=selected.colorMode,navigationMode=selected.navigationMode)
+                    selfTest?.takeIf {it.showOnCluster&&canTest&&elapsed<it.endsAt}?.let {
+                        ClusterSelfTestArtwork(it,selected.design,state.dark,selected.accent,
+                            Modifier.width(width).aspectRatio(1920f/720f).align(Alignment.Center))
+                    }
                 }
             }}
         }

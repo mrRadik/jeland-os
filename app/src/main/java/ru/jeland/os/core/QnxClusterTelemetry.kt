@@ -2,7 +2,8 @@ package ru.jeland.os.core
 
 /** Snapshots of the OEM PPS records, never Android MeterMalfunction fragments. */
 data class QnxClusterTelemetry(val gauge:RawVehicleSample?=null,val warnings:RawVehicleSample?=null,
-    val attemptedAtMillis:Long?=null,val error:String?=null,val computer:RawVehicleSample?=null,val auxiliary:RawVehicleSample?=null,val tripComputer:RawVehicleSample?=null)
+    val attemptedAtMillis:Long?=null,val error:String?=null,val computer:RawVehicleSample?=null,val auxiliary:RawVehicleSample?=null,
+    val tripComputer:RawVehicleSample?=null,val interruptedAtMillis:Long?=null)
 data class ClusterGaugeReadings(val rpm:Double?,val speed:Double?,val coolant:Double?,val coolantLevel:Double?=null,val coolantRaw:Int?=null)
 data class ClusterWarningReadings(val lamps:Set<ClusterLamp>,val coolant:ClusterCoolantCondition,val message:ClusterOemMessage?,val messageId:Int,val indicators:List<ClusterIndicatorSpec> = emptyList())
 

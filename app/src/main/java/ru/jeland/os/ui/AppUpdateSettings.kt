@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.jeland.os.BuildConfig
+import ru.jeland.os.core.AppUpdateChannel
 import ru.jeland.os.data.updates.AppUpdateManager
 import ru.jeland.os.ui.theme.Jeland
 import java.time.Instant
@@ -32,6 +33,8 @@ import java.util.Locale
                 Modifier.testTag("updates-auto-check")){manager.autoCheck(!state.autoCheck)}
             SettingsToggle("Автоматически скачивать по Wi-Fi","Только сеть без ограничения трафика. Установка — после вашего подтверждения",state.autoDownloadWifi,
                 Modifier.testTag("updates-auto-download")){manager.autoDownload(!state.autoDownloadWifi)}
+            SettingsToggle("Получать бета-версии","Доступны бета-версии и диагностические сборки",state.receiveBeta,
+                Modifier.testTag("updates-receive-beta"),enabled=!busy){manager.receiveBeta(!state.receiveBeta)}
             Label(state.message,Modifier.testTag("updates-status"),small=true)
             SettingsToggle("Альтернативный вариант установки",
                 "Включите, если кнопка «Установить» в системном окне не нажимается. Подтверждение обновления выполняется после вашего согласия.",
@@ -50,6 +53,11 @@ import java.util.Locale
             Control(if(state.checking)"Проверяем…"else"Проверить обновления",Modifier.fillMaxWidth().testTag("updates-check"),enabled=!busy){manager.check()}
             candidate?.let {update->
                 Label("${update.manifest.versionName} · ${String.format(ru.jeland.os.localization.AppLocale.current,"%.1f",update.manifest.size/1048576.0)} МБ",small=true)
+                when(update.channel) {
+                    AppUpdateChannel.STABLE->Unit
+                    AppUpdateChannel.BETA->Label("Бета-версия",small=true,muted=true)
+                    AppUpdateChannel.DIAGNOSTIC->Label("Диагностическая сборка",small=true,muted=true)
+                }
                 when {
                     state.downloading->{
                         Label("${state.progress}% · ${state.message}",small=true,muted=true)

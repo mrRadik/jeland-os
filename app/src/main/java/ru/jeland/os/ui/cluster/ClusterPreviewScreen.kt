@@ -41,6 +41,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import ru.jeland.os.core.*
@@ -53,15 +54,33 @@ import ru.jeland.os.ui.theme.*
 import java.util.Date
 
 @Composable internal fun ClusterDesignSettings(state:UiState,model:MainViewModel,onPreview:()->Unit) {
+    val projection=model.dependencies.clusterProjection
+    val selfTest by projection.selfTest.collectAsStateWithLifecycle()
+    val output by projection.applied.collectAsStateWithLifecycle()
     Panel(Modifier.fillMaxWidth().testTag("cluster-settings")) {
         Row(Modifier.fillMaxWidth().padding(22.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f)){SectionTitle("Приборная панель",state.preferences.clusterDesign.title)}
             Control("Настроить",Modifier.testTag("open-cluster-preview"),onClick=onPreview)
+            Control("Диагностика ПП",Modifier.testTag("open-cluster-diagnostics")) {
+                val now=SystemClock.elapsedRealtime()
+                val health=state.car.clusterNativeFeedHealth(now)
+                val panel=ClusterPanelState.from(state,null,null,now)
+                val parked=state.car.demo||(health.gaugePackets&&health.warningPackets&&
+                    state.car.clusterTelemetry.interruptedAtMillis==null&&panel.canProjectSelfTest())
+                projection.startSelfTest(parked)
+            }
+        }
+    }
+    selfTest?.let {request->
+        Dialog(onDismissRequest=projection::cancelSelfTest,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+            val design=(output?.design?:state.preferences.clusterDesign).takeUnless {it==ClusterDesign.ORIGINAL}?:ClusterDesign.CLASSIC
+            ClusterSelfTestArtwork(request,design,state.dark,output?.accent?:state.preferences.clusterAccent,
+                Modifier.padding(12.dp).widthIn(max=1040.dp).fillMaxWidth().fillMaxHeight(.90f))
         }
     }
 }
 
-@Composable internal fun ClusterDesignChoices(selectedDesign:ClusterDesign,dark:Boolean,accent:ClusterAccent,media:MediaState,onSelect:(ClusterDesign)->Unit) {
+@Composable internal fun ClusterDesignChoices(selectedDesign:ClusterDesign,dark:Boolean,accent:ClusterAccent,media:MediaState,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP,onSelect:(ClusterDesign)->Unit) {
     val c=Jeland.colors
     ClusterDesign.entries.chunked(2).forEach {row->
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -73,7 +92,7 @@ import java.util.Date
                     .clickable(role=Role.RadioButton){onSelect(design)}.semantics {this.selected=selected}
                     .testTag("cluster-design-${design.name.lowercase()}")) {
                     BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(1920f/720f)) {
-                        ClusterArtwork(ClusterPanelState(),design,dark,"—:—",Modifier.fillMaxSize(),miniature=true,accent=accent)
+                        ClusterArtwork(ClusterPanelState(),design,dark,"—:—",Modifier.fillMaxSize(),miniature=true,accent=accent,navigationMode=navigationMode)
                         ClusterMusicOverlay(media,design,dark,accent,miniature=true)
                     }
                     Row(Modifier.padding(horizontal=10.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -102,7 +121,7 @@ import java.util.Date
             while(true){elapsed=SystemClock.elapsedRealtime();clock=android.text.format.DateFormat.getTimeFormat(context).format(Date());delay(1000)}
         }
     }
-    val panel=rememberClusterPanelSnapshot(state,trips.current,trips.speed,elapsed)
+    val panel=rememberClusterPanelSnapshot(state,trips.current,trips.speed,elapsed,sharedCache=model.dependencies.clusterReadouts)
     val design=state.preferences.clusterDesign
     var expanded by rememberSaveable {mutableStateOf(false)}
     val c=Jeland.colors
@@ -120,7 +139,7 @@ import java.util.Date
                     }
                     Control("На весь экран",Modifier.testTag("expand-cluster-preview")){expanded=true}
                 }
-                if(!expanded)ClusterStage(panel,state.media,design,state.dark,clock,model,Modifier.fillMaxWidth().aspectRatio(1920f/720f),state.preferences.clusterAccent,colorMode=state.preferences.clusterColorMode)
+                if(!expanded)ClusterStage(panel,state.media,design,state.dark,clock,model,Modifier.fillMaxWidth().aspectRatio(1920f/720f),state.preferences.clusterAccent,colorMode=state.preferences.clusterColorMode,navigationMode=state.preferences.clusterNavigationMode)
                 if(!expanded)ClusterOutputControls(model,design)
             }
         }
@@ -128,9 +147,13 @@ import java.util.Date
             Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
                 Text("Оформление",color=c.text,fontSize=Jeland.type.title)
                 Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-                    ClusterDesignChoices(design,state.dark,state.preferences.clusterAccentFor(ClusterDriveMode.read(state.car,SystemClock.elapsedRealtime())),state.media){model.dependencies.preferences.change(model.dependencies.preferences.state.value.copy(clusterDesign=it))}
+                    ClusterDesignChoices(design,state.dark,state.preferences.clusterAccentFor(ClusterDriveMode.read(state.car,SystemClock.elapsedRealtime())),state.media,state.preferences.clusterNavigationMode){model.dependencies.preferences.change(model.dependencies.preferences.state.value.copy(clusterDesign=it))}
                 }
                 if(design!=ClusterDesign.ORIGINAL) {
+                    Box(Modifier.fillMaxWidth().padding(vertical=4.dp).height(1.dp).background(c.outline.copy(alpha=.45f)))
+                    ClusterNavigationSettings(state.preferences.clusterNavigationMode){mode->
+                        model.dependencies.preferences.change(model.dependencies.preferences.state.value.copy(clusterNavigationMode=mode))
+                    }
                     Box(Modifier.fillMaxWidth().padding(vertical=4.dp).height(1.dp).background(c.outline.copy(alpha=.45f)))
                     ClusterColorSettings(state.preferences,ClusterDriveMode.read(state.car,SystemClock.elapsedRealtime())){model.dependencies.preferences.change(it)}
                     Box(Modifier.fillMaxWidth().padding(vertical=4.dp).height(1.dp).background(c.outline.copy(alpha=.45f)))
@@ -145,7 +168,7 @@ import java.util.Date
         BoxWithConstraints(Modifier.fillMaxSize().background(c.background).testTag("cluster-preview-expanded")) {
             val availableHeight=(maxHeight-180.dp).coerceAtLeast(1.dp)
             val width=minOf(maxWidth,availableHeight*(1920f/720f))
-            ClusterStage(panel,state.media,design,state.dark,clock,model,Modifier.width(width).aspectRatio(1920f/720f).align(Alignment.Center),state.preferences.clusterAccent,colorMode=state.preferences.clusterColorMode)
+            ClusterStage(panel,state.media,design,state.dark,clock,model,Modifier.width(width).aspectRatio(1920f/720f).align(Alignment.Center),state.preferences.clusterAccent,colorMode=state.preferences.clusterColorMode,navigationMode=state.preferences.clusterNavigationMode)
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text(design.title,Modifier.weight(1f),color=c.text,fontSize=Jeland.type.title)
                 RoundControl(JIcons.Close,"Закрыть предпросмотр",Modifier.testTag("close-cluster-preview")){expanded=false}
@@ -171,24 +194,34 @@ import java.util.Date
     }
 }
 
-@Composable internal fun ClusterStage(panel:ClusterPanelState,media:MediaState,design:ClusterDesign,dark:Boolean,clock:String,model:MainViewModel,modifier:Modifier,accent:ClusterAccent,projection:Boolean=false,colorMode:ClusterColorMode=ClusterColorMode.MANUAL) {
+@Composable internal fun ClusterStage(panel:ClusterPanelState,media:MediaState,design:ClusterDesign,dark:Boolean,clock:String,model:MainViewModel,modifier:Modifier,accent:ClusterAccent,projection:Boolean=false,colorMode:ClusterColorMode=ClusterColorMode.MANUAL,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP) {
     val roadAlert=rememberStrelkaRoadAlert(model.dependencies.navigation.roadAlerts)
     val resolvedAccent=if(colorMode==ClusterColorMode.DRIVE_MODE)panel.driveMode?.accent?:accent else accent
     BoxWithConstraints(modifier.clip(RoundedCornerShape(8.dp)).background(Jeland.colors.background).testTag("cluster-stage")) {
-        if(design==ClusterDesign.NAVIGATION) {
+        if(design==ClusterDesign.NAVIGATION&&navigationMode==ClusterNavigationMode.MAP) {
             CoMapsClusterSurface(model.dependencies.navigation,dark,
                 Modifier.offset(x=maxWidth*(25f/2048f),y=maxHeight*(77f/768f))
                     .width(maxWidth*(1998f/2048f)).height(maxHeight*(673f/768f)),
-                panel.navigation!=null,mapFirst=true,projection=projection)
+                panel.activeNavigation!=null,mapFirst=true,projection=projection)
         }
         ClusterArtwork(panel,design,dark,clock,Modifier.matchParentSize(),accent=resolvedAccent,
-            startupAt=if(projection)model.dependencies.clusterProjection.openedAtMillis else null,roadAlert=roadAlert) {
-            ClusterMusicOverlay(media,design,dark,resolvedAccent)
+            startupAt=if(projection)model.dependencies.clusterProjection.openedAtMillis else null,roadAlert=roadAlert,navigationMode=navigationMode,
+            onRoadAlertShown=model.dependencies.navigation.roadAlerts::alertShown) {
+            clusterMapBounds(design,panel.activeNavigation!=null)?.takeIf {navigationMode==ClusterNavigationMode.MAP}?.let {bounds->
+                Box(Modifier.offset(x=maxWidth*((bounds.left+2f)/2048f),y=maxHeight*(bounds.top/768f))
+                        .width(maxWidth*((bounds.width-4f)/2048f)).height(maxHeight*((bounds.height-2f)/768f))
+                        .clip(RoundedCornerShape(bottomStart=maxWidth*(16f/2048f),bottomEnd=maxWidth*(16f/2048f)))
+                        .testTag("cluster-minimap")) {
+                    CoMapsClusterSurface(model.dependencies.navigation,dark,Modifier.matchParentSize(),
+                        panel.activeNavigation!=null,projection=projection,compact=true)
+                }
+            }
+            if(!clusterMusicCovered(panel,design))ClusterMusicOverlay(media,design,dark,resolvedAccent)
         }
     }
 }
 
-@Composable internal fun ClusterArtwork(panel:ClusterPanelState,design:ClusterDesign,dark:Boolean,clock:String,modifier:Modifier=Modifier,miniature:Boolean=false,accent:ClusterAccent=ClusterAccent.CYAN,startupAt:Long?=null,roadAlert:RoadAlert?=null,content:@Composable BoxWithConstraintsScope.()->Unit={}) {
+@Composable internal fun ClusterArtwork(panel:ClusterPanelState,design:ClusterDesign,dark:Boolean,clock:String,modifier:Modifier=Modifier,miniature:Boolean=false,accent:ClusterAccent=ClusterAccent.CYAN,startupAt:Long?=null,roadAlert:RoadAlert?=null,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP,onRoadAlertShown:(RoadAlert)->Unit={},content:@Composable BoxWithConstraintsScope.()->Unit={}) {
     val resources=LocalContext.current.resources
     val renderer=remember(resources) {ClusterRenderer(resources)}
     DisposableEffect(renderer){onDispose {renderer.close()}}
@@ -225,7 +258,8 @@ import java.util.Date
             val native=canvas.nativeCanvas
             native.save();native.scale(size.width/1920f,size.height/720f)
             renderer.draw(native,panel,design,dark,clock,labels,if(panel.speed==null)null else speed,if(panel.rpm==null)null else rpm,miniature,accent,beltVisible,
-                startupElapsed?.let {ClusterStartupSweep.sample(it,speed,rpm)},includeMessage=false,roadAlert=if(miniature)null else roadAlert)
+                startupElapsed?.takeIf {panel.connection==ClusterConnection.LIVE}?.let {ClusterStartupSweep.sample(it,speed,rpm)},
+                includeMessage=false,roadAlert=if(miniature)null else roadAlert,navigationMode=navigationMode)
             native.restore()
         }
     }
@@ -237,16 +271,48 @@ import java.util.Date
                     .width(maxWidth*(sign.radius*2/2048f)).height(maxHeight*(sign.radius*2/768f))
                     .testTag("cluster-camera-speed-limit").semantics {contentDescription=cameraLimitDescription})
             }
+            panel.activeNavigation?.let {nav->
+                Box(Modifier.matchParentSize().testTag("cluster-route-guidance")
+                    .semantics {contentDescription="${nav.distanceToManeuver} ${labels.metres}; ${nav.street}"})
+            }
             content()
-            ClusterIslandOverlay(panel,dark,clock,labels,accent,renderer,if(miniature)null else roadAlert)
+            if(!miniature) {
+                val cold=panel.coolantCondition==ClusterCoolantCondition.COLD
+                val coldNotice=localized("Двигатель холодный")
+                val connectionNotice=when(panel.connection) {
+                    ClusterConnection.LIVE->null
+                    ClusterConnection.STALE->localized("Нет связи · данные устарели")
+                    ClusterConnection.LOST->localized("Нет связи с приборной панелью")
+                }
+                if(cold||connectionNotice!=null)Canvas(Modifier.matchParentSize().testTag("cluster-readout-notices")
+                    .semantics {contentDescription=listOfNotNull(coldNotice.takeIf {cold},connectionNotice).joinToString(". ")}) {
+                    drawIntoCanvas {canvas->
+                        val native=canvas.nativeCanvas
+                        native.save();native.scale(size.width/1920f,size.height/720f)
+                        if(cold)renderer.drawReadoutNotice(native,coldNotice,dark,design,cold=true)
+                        connectionNotice?.let {renderer.drawReadoutNotice(native,it,dark,design,cold=false)}
+                        native.restore()
+                    }
+                }
+            }
+            Canvas(Modifier.matchParentSize().testTag("cluster-warning-overlay")) {
+                drawIntoCanvas {canvas->
+                    val native=canvas.nativeCanvas;native.save();native.scale(size.width/1920f,size.height/720f)
+                    renderer.drawWarningOverlay(native,panel,design,dark,labels);native.restore()
+                }
+            }
+            ClusterIslandOverlay(panel,dark,clock,labels,accent,renderer,if(miniature)null else roadAlert,onRoadAlertShown)
         }
     }
 }
 
 /** The capsule expands over the existing scene; neither instruments nor permanent lamps reflow. */
 @Composable private fun BoxWithConstraintsScope.ClusterIslandOverlay(panel:ClusterPanelState,dark:Boolean,clock:String,
-    labels:ClusterLabels,accent:ClusterAccent,renderer:ClusterRenderer,roadAlert:RoadAlert?) {
+    labels:ClusterLabels,accent:ClusterAccent,renderer:ClusterRenderer,roadAlert:RoadAlert?,onRoadAlertShown:(RoadAlert)->Unit) {
     val notice=clusterIslandNotice(panel,labels,roadAlert)
+    if(notice?.road==true&&roadAlert!=null) {
+        LifecycleResumeEffect(roadAlert) {onRoadAlertShown(roadAlert);onPauseOrDispose {}}
+    }
     var previous by remember {mutableStateOf<ClusterIslandNotice?>(notice)}
     if(notice!=null)SideEffect {previous=notice}
     val retained=notice?:previous
@@ -272,8 +338,8 @@ import java.util.Date
     val color=Color(if(dark)0xFFF5FAFF else 0xFF0D1D2A)
     val outside=panel.outside?.let {
         String.format(java.util.Locale.getDefault(),if(it%1.0==0.0)"%.0f °C"else"%.1f °C",it)
-    }?:"— °C"
-    for((index,item) in listOf(Triple(818f,clock,37f),Triple(1024f,panel.gear?:"—",52f),Triple(1230f,outside,33f)).withIndex()) {
+    }?:localized("Н/Д")
+    for((index,item) in listOf(Triple(818f,clock,37f),Triple(1024f,panel.gear?:localized("Н/Д"),if(panel.gear==null)30f else 52f),Triple(1230f,outside,33f)).withIndex()) {
         Box(Modifier.offset(x=maxWidth*((item.first-80f)/2048f),y=maxHeight*(ClusterHeaderLayout.TOP/768f))
             .width(maxWidth*(160f/2048f)).height(maxHeight*((ClusterHeaderLayout.BOTTOM-ClusterHeaderLayout.TOP)/768f)),contentAlignment=Alignment.Center) {
             CompositionLocalProvider(LocalDensity provides Density(density.density*scale,fontScale=1f)) {

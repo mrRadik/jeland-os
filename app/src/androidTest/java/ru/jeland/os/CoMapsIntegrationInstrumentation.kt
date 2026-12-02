@@ -1,6 +1,7 @@
 package ru.jeland.os
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,7 +28,7 @@ class CoMapsIntegrationInstrumentation {
     private fun capture(name:String) {
         ui.waitForIdle();Thread.sleep(500)
         val folder=File(ui.activity.getExternalFilesDir(null),"qa-comaps").apply {mkdirs()}
-        val image=checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val image=ui.onRoot().captureToImage().asAndroidBitmap()
         File(folder,"$name.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
     }
     @Test fun nativePoiLabelsCanBeReadOnTheNativeWorkerWithoutADebugToast() {
@@ -35,6 +36,51 @@ class CoMapsIntegrationInstrumentation {
         val context=instrumentation.targetContext
         assertNotEquals(0,context.resources.getIdentifier("stars_4","string",context.packageName))
         assertNotEquals("stars_4",app.organicmaps.sdk.util.Utils.getStringValueByKey(context,"stars_4"))
+    }
+    @Test fun repeatedNavigationTabKeepsThePresentedMapAndReopensAfterLeaving() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running")
+        val app=(ui.activity.application as JelandApplication).container
+        ui.runOnIdle {app.firstRun.finish()}
+        fun awaitMap() {
+            ui.waitUntil(15_000) {
+                mainMapSurface?.hasPresentedFrame()==true&&
+                    ui.onAllNodesWithTag("comaps-map-awaiting-frame").fetchSemanticsNodes().isEmpty()
+            }
+            ui.onNodeWithTag("comaps-map").assertIsDisplayed()
+        }
+        ui.onNodeWithTag("nav-navigation").performClick()
+        awaitMap()
+        repeat(3) {
+            val surface=mainMapSurface
+            ui.onNodeWithTag("nav-navigation").performClick()
+            ui.runOnIdle {assertSame(surface,mainMapSurface)}
+            ui.onNodeWithTag("nav-music").performClick()
+            ui.waitUntil(5_000){mainMapSurface==null}
+            ui.onNodeWithTag("nav-navigation").performClick()
+            awaitMap()
+            ui.runOnIdle {assertNotSame(surface,mainMapSurface)}
+        }
+    }
+    @Test fun streetPrefixAndHouseFindTheExactAddressOnTheDownloadedChelyabinskMap() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running"&&BuildConfig.DEMO_FEATURES)
+        val app=(ui.activity.application as JelandApplication).container
+        val host=app.navigation
+        val engine=host.comaps
+        ui.runOnIdle {app.firstRun.finish()}
+        ui.onNodeWithTag("nav-navigation").performClick()
+        ui.waitUntil(30_000){engine.ready.value}
+        var mapAvailable=false
+        ui.runOnIdle {mapAvailable=MapManager.nativeGetStatus("Russia_Chelyabinsk Oblast")==CountryItem.STATUS_DONE}
+        assumeTrue("Chelyabinsk map must already be downloaded",mapAvailable)
+        try {
+            ui.runOnIdle {host.gps.demoLocation(GeoPoint(54.98,60.36),0.0,0f);engine.search("Мир 1 Чебаркуль")}
+            ui.waitUntil(20_000){!engine.searching.value&&engine.results.value.isNotEmpty()}
+            val ranked=engine.results.value
+            assertTrue("First address: ${ranked.take(6)}",ranked.first().place.name.contains(Regex("""Мира,\s+1$""")))
+            assertNotNull(ranked.first().place.distanceMetres)
+        }finally {
+            ui.runOnIdle {host.gps.endDemo();host.gps.start()}
+        }
     }
     @Test fun downloadedRegionSupportsSearchLocalRouteAndSharedHomeWidget() {
         assumeTrue("This fixture is restricted to BlueStacks",shell("getprop init.svc.bstsvcmgrtest")=="running")
@@ -138,6 +184,41 @@ class CoMapsIntegrationInstrumentation {
             assertTrue("Recenter must restore a driving scale",Framework.nativeGetDrawScale()>=14)
         }
         capture("real-navigation-follow-requested")
+    }
+    @Test fun followingWithoutARouteZoomsOutAtSpeedAndBackInWhenStopped() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running"&&BuildConfig.DEMO_FEATURES)
+        val app=(ui.activity.application as JelandApplication).container
+        val engine=app.navigation.comaps
+        val gps=app.navigation.gps
+        ui.runOnIdle {app.firstRun.finish()}
+        ui.onNodeWithTag("nav-navigation").performClick()
+        ui.waitUntil(30_000){engine.ready.value}
+        val point=GeoPoint(42.5078,1.5220)
+        fun fix(speed:Float,course:Double)=ui.runOnIdle {gps.demoLocation(point,course,speed)}
+        fun scale():Int = ui.runOnIdle {Framework.nativeGetDrawScale()}
+        try {
+            ui.runOnIdle {engine.stop(false);engine.setFollowing(false)}
+            fix(3f,90.0)
+            ui.waitUntil(10_000){ui.runOnIdle {engine.locationHelper.savedLocation?.longitude==point.longitude}}
+            ui.runOnIdle {engine.follow()}
+            ui.waitUntil(10_000){ui.runOnIdle {
+                LocationState.getMode()==LocationState.FOLLOW_AND_ROTATE&&Framework.nativeGetDrawScale()>=17
+            }}
+            val close=scale()
+            fix(28f,90.0);Thread.sleep(1_000);fix(28f,90.0)
+            ui.waitUntil(10_000){scale()<=close-2}
+            val far=scale()
+            fix(0f,250.0);Thread.sleep(1_000);fix(0f,330.0)
+            ui.waitUntil(10_000){scale()>=far+2}
+            ui.runOnIdle {
+                assertFalse(engine.state.value.active)
+                assertEquals(LocationState.FOLLOW_AND_ROTATE,LocationState.getMode())
+                assertEquals(90.0,gps.bearing.value!!,.01)
+                val center=Framework.nativeGetScreenRectCenter()
+                assertEquals(point.latitude,center[0],.01)
+                assertEquals(point.longitude,center[1],.01)
+            }
+        }finally {ui.runOnIdle {gps.endDemo();gps.start()}}
     }
     @Test fun startingAfterADestinationSelectionKeepsOneCameraAndCompactGuidancePanels() {
         assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running")

@@ -44,6 +44,55 @@ class AutomationEngineStartGateTest {
         gate.sample(1,4,20000,20000);gate.sample(0,4,25000,25000)
         assertNull(gate.sample(1,4,30000,30000));assertNull(gate.cycleId)
     }
+    @Test fun parkingDurationIsMeasuredUntilRestartAndPersistsForTheWholeCycle() {
+        val store=MemorySettingsStore()
+        var gate=AutomationEngineStartGate(store)
+        val wall=1_800_000_000_000L
+        fun sample(engine:Int,power:Int,at:Long)=gate.sample(engine,power,at,at,wallMillis=wall+at)
+        sample(1,4,1_000)
+        assertNotNull(sample(1,4,2_000))
+        assertNull(gate.engineOffMillis(wall+2_000))
+
+        // A long drive and a short stop still count as a quick restart.
+        val stop=3_600_000L
+        sample(0,0,stop)
+        sample(0,0,stop+2_000)
+        sample(0,0,stop+4_000)
+        gate.vehicleSlept(wall+stop+5_000)
+        gate=AutomationEngineStartGate(store)
+        val restart=stop+1_199_900L
+        sample(1,4,restart)
+        assertEquals(1_199_900L,gate.engineOffMillis(wall+restart))
+        assertNotNull(sample(1,4,restart+1_000))
+        gate=AutomationEngineStartGate(store)
+        assertEquals(1_199_900L,gate.engineOffMillis(wall+restart+3_600_000))
+
+        val secondStop=restart+3_600_000
+        sample(0,0,secondStop)
+        sample(0,0,secondStop+2_000)
+        val nextStart=secondStop+1_200_000
+        sample(1,4,nextStart)
+        assertNotNull(sample(1,4,nextStart+1_000))
+        assertEquals(1_200_000L,gate.engineOffMillis(wall+nextStart+1_000))
+    }
+    @Test fun initialParkedStateAndLegacyCycleDoNotInventAnOffDuration() {
+        val gate=AutomationEngineStartGate(MemorySettingsStore())
+        gate.sample(0,0,0,0,wallMillis=10_000)
+        gate.sample(0,0,2_000,2_000,wallMillis=12_000)
+        assertNull(gate.engineOffMillis(13_000))
+        gate.sample(1,4,3_000,3_000,wallMillis=13_000)
+        assertNotNull(gate.sample(1,4,4_000,4_000,wallMillis=14_000))
+        gate.vehicleSlept(15_000)
+        gate.sample(1,4,6_000,6_000,wallMillis=16_000)
+        assertNotNull(gate.sample(1,4,7_000,7_000,wallMillis=17_000))
+        assertEquals(1_000L,gate.engineOffMillis(17_000))
+
+        val store=MemorySettingsStore()
+        store.put("automation.engineStart.active","legacy-id|skip")
+        val legacy=AutomationEngineStartGate(store)
+        assertEquals("legacy-id",legacy.cycleId)
+        assertNull(legacy.engineOffMillis(18_000))
+    }
     @Test fun disabledAutoNeverClaimsAndPersistenceFailureNeverEmits() {
         val gate=AutomationEngineStartGate(MemorySettingsStore())
         gate.sample(1,4,0,0,false);gate.sample(1,4,5000,5000,false);assertNull(gate.cycleId)

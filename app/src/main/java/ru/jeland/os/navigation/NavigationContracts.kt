@@ -2,7 +2,8 @@ package ru.jeland.os.navigation
 
 data class GeoPoint(val latitude:Double,val longitude:Double)
 
-data class NavigationPlace(val name:String,val point:GeoPoint,val kind:String="point",val locality:String="",val address:String="") {
+data class NavigationPlace(val name:String,val point:GeoPoint,val kind:String="point",val locality:String="",val address:String="",
+    val distanceMetres:Double?=null) {
     private fun distinctParts(vararg parts:String)=parts.map {it.trim()}.filter {it.isNotEmpty()}.distinctBy {it.lowercase(java.util.Locale.ROOT)}
     val fullName:String get()=distinctParts(name,address,locality).joinToString(", ")
     val searchSubtitle:String get()=when {

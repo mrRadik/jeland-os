@@ -26,6 +26,7 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
     private val main=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadScheduledExecutor()
     private val reducer=LiveVehicleReducer()
+    private val fuelRange=ClusterFuelRange(settings)
     private val stateLock=Any()
     @Volatile private var epoch=0
     @Volatile private var foreground=false
@@ -52,6 +53,7 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
     private val journal=File(context.getExternalFilesDir(null)?:context.filesDir,"JelandOS_vehicle_${System.currentTimeMillis()}.log")
     private var qnxTyres:QnxTyreTemperatureReader?=null
     private var clusterReader:ru.jeland.os.data.cluster.QnxClusterTelemetryReader?=null
+    private var disconnectedAt:Long?=null
     private val tyreDiagnosticsFlow=MutableStateFlow(TyreTemperatureDiagnostics())
     val tyreDiagnostics=tyreDiagnosticsFlow.asStateFlow()
     private val freshness=object: Runnable {
@@ -66,13 +68,14 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
     }
     fun useVehicle(value: Boolean) {
         if(!ru.jeland.os.BuildConfig.DEMO_FEATURES&&!value)return
+        disconnectedAt=null
         stop(); vehicleMode=value; settings.put("car.live",value.toString())
         linkFlow.value=VehicleLinkState(demo=!value,detail=if(value)"ГУ: ожидаем подключение"else"DEMO · без подключения к авто")
         report("MODE_CHANGE ${if(value)"VEHICLE"else"DEMO"}; writes locked")
         if(foreground && value)connect()
     }
     fun resume() {foreground=true;report("APP_RESUME mode=${if(vehicleMode)"VEHICLE"else"DEMO"}"); if(vehicleMode && binding==null)connect()}
-    fun pause() {foreground=false;report("APP_PAUSE — writes locked");stop()}
+    fun pause() {foreground=false;disconnectedAt=null;report("APP_PAUSE — writes locked");stop()}
     fun saveDiagnostics():SavedDiagnostics {
         report("EXPORT_REQUEST — cached data only; no vehicle command")
         return DiagnosticsExporter.save(context,link.value,tyreDiagnostics.value).also {report("EXPORT_SAVED ${it.location} journals=${it.logCount}")}
@@ -93,7 +96,11 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
         val time=now()
         climateFlow.value=reducer.climate(time);seatsFlow.value=reducer.seats(time)
         vehicleFlow.value=reducer.vehicle(time,requestedShade)
-        linkFlow.update {it.copy(raw=reducer.snapshot())}
+        synchronized(stateLock) {
+            val raw=reducer.snapshot()
+            val range=if(vehicleMode&&bus!=null)fuelRange.update(raw,time)else null
+            linkFlow.update {it.copy(raw=raw,fuelRangeKm=range)}
+        }
     }
     private fun event(key: VdsKey, values: IntArray?=null, subscription: Boolean=false): VDEvent {
         val payload=Bundle()
@@ -150,6 +157,8 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
                 writes=foreground&&vehicleMode
                 linkFlow.update {it.copy(connected=true,writesEnabled=writes,detail="ГУ подключено · управление доступно")}
                 report("CONNECTED ${name.flattenToShortString()} SDK=${Build.VERSION.SDK_INT}")
+                disconnectedAt?.let {report("CLUSTER_BINDER_RESTORED elapsed=${now()} outageMs=${now()-it}")}
+                disconnectedAt=null
                 clusterReader?.close()
                 clusterReader=ru.jeland.os.data.cluster.QnxClusterTelemetryReader(::report) {sample->
                     synchronized(stateLock) {
@@ -177,7 +186,7 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
                 poll=worker.scheduleWithFixedDelay({if(token==epoch)readAll(token)},5,5,TimeUnit.SECONDS)
             }
             override fun onServiceDisconnected(name: ComponentName) {if(token==epoch)failed("Связь с ГУ потеряна")}
-            override fun onBindingDied(name: ComponentName) {if(token==epoch)failed("Сервис перезапущен — подключитесь снова")}
+            override fun onBindingDied(name: ComponentName) {if(token==epoch)failed("CarInfoService перезапущен")}
             override fun onNullBinding(name: ComponentName) {if(token==epoch)failed("Сервис вернул пустой Binder")}
         }
         binding=connection;notify=callback
@@ -187,7 +196,17 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
         }catch(error: Exception){failed("Подключение запрещено/недоступно: ${error.message}")}
         main.postDelayed({if(token==epoch && bus==null)failed("Время подключения к ГУ истекло")},10_000)
     }
-    private fun failed(reason: String) {stop();linkFlow.update {it.copy(demo=!vehicleMode,detail=reason)};report(reason)}
+    private fun failed(reason: String) {
+        if(linkFlow.value.connected&&disconnectedAt==null) {
+            disconnectedAt=now()
+            report("CLUSTER_BINDER_LOST elapsed=$disconnectedAt reason=$reason")
+        }
+        stop();linkFlow.update {it.copy(demo=!vehicleMode,detail=reason)};report(reason)
+        if(disconnectedAt!=null&&foreground&&vehicleMode) {
+            val token=epoch
+            main.postDelayed({if(token==epoch&&disconnectedAt!=null)connect()},2_000)
+        }
+    }
     private fun stop() {
         climatePanelDismissal.cancel()
         clusterReader?.close();clusterReader=null
