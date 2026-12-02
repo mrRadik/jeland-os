@@ -66,6 +66,21 @@ class ClusterAllIndicatorsInstrumentation {
             })
         }
         val unique=ClusterIndicatorCatalog.definitions.distinctBy {it.key}
+        val tile=Bitmap.createBitmap(72,72,Bitmap.Config.ARGB_8888)
+        val tileCanvas=Canvas(tile)
+        val tilePixels=IntArray(tile.width*tile.height)
+        try {
+            for(tint in listOf(Color.WHITE,Color.BLACK))for(icon in unique) {
+                tile.eraseColor(Color.TRANSPARENT)
+                assets.drawNative(tileCanvas,icon,4f,4f,64f,textTint=tint,fitVisible=true)
+                tile.getPixels(tilePixels,0,tile.width,0,0,tile.width,tile.height)
+                assertTrue("Empty diagnostic tile for ${icon.key}",tilePixels.any {Color.alpha(it)>16})
+                if(tint==Color.BLACK&&icon.bit in listOf(75,76,162)){
+                    assertTrue("Neutral outline must contrast in the light theme: ${icon.key}",
+                        tilePixels.any {Color.alpha(it)>128&&Color.red(it)<64})
+                }
+            }
+        }finally {tile.recycle()}
         val atlas=Bitmap.createBitmap(1792,1080,Bitmap.Config.ARGB_8888)
         val c=Canvas(atlas);c.drawColor(Color.rgb(5,14,22))
         val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=Color.LTGRAY;textSize=11f;textAlign=Paint.Align.CENTER}

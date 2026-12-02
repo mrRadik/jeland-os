@@ -37,6 +37,30 @@ class CoMapsIntegrationInstrumentation {
         assertNotEquals(0,context.resources.getIdentifier("stars_4","string",context.packageName))
         assertNotEquals("stars_4",app.organicmaps.sdk.util.Utils.getStringValueByKey(context,"stars_4"))
     }
+    @Test fun repeatedNavigationTabKeepsThePresentedMapAndReopensAfterLeaving() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running")
+        val app=(ui.activity.application as JelandApplication).container
+        ui.runOnIdle {app.firstRun.finish()}
+        fun awaitMap() {
+            ui.waitUntil(15_000) {
+                mainMapSurface?.hasPresentedFrame()==true&&
+                    ui.onAllNodesWithTag("comaps-map-awaiting-frame").fetchSemanticsNodes().isEmpty()
+            }
+            ui.onNodeWithTag("comaps-map").assertIsDisplayed()
+        }
+        ui.onNodeWithTag("nav-navigation").performClick()
+        awaitMap()
+        repeat(3) {
+            val surface=mainMapSurface
+            ui.onNodeWithTag("nav-navigation").performClick()
+            ui.runOnIdle {assertSame(surface,mainMapSurface)}
+            ui.onNodeWithTag("nav-music").performClick()
+            ui.waitUntil(5_000){mainMapSurface==null}
+            ui.onNodeWithTag("nav-navigation").performClick()
+            awaitMap()
+            ui.runOnIdle {assertNotSame(surface,mainMapSurface)}
+        }
+    }
     @Test fun streetPrefixAndHouseFindTheExactAddressOnTheDownloadedChelyabinskMap() {
         assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running"&&BuildConfig.DEMO_FEATURES)
         val app=(ui.activity.application as JelandApplication).container

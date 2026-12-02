@@ -9,6 +9,7 @@ import android.view.TextureView;
 import androidx.annotation.NonNull;
 import app.organicmaps.sdk.display.DisplayType;
 import app.organicmaps.sdk.location.LocationHelper;
+import java.util.function.Consumer;
 
 /**
  * Texture host for embedding the upstream renderer in Compose. SurfaceView's
@@ -19,12 +20,16 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
   private final Map map = new Map(DisplayType.Device);
   private Surface surface;
   private boolean rendererReleased;
+  private final Consumer<Boolean> frameListener;
+  private boolean presentedFrame;
   private Rect viewport;
   private Rect appliedViewport;
   private int followOffset;
   private int appliedOffset = -1;
-  public JelandMapView(Context context, LocationHelper location, MapRenderingListener listener) {
+  public JelandMapView(Context context, LocationHelper location, MapRenderingListener listener,
+                       Consumer<Boolean> frameListener) {
     super(context);
+    this.frameListener = frameListener;
     map.setLocationHelper(location);
     map.setMapRenderingListener(listener);
     map.onCreate(false);
@@ -33,6 +38,12 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
     setOpaque(false);
   }
   public Map map() { return map; }
+  public boolean hasPresentedFrame() { return presentedFrame; }
+  private void updatePresentedFrame(boolean presented) {
+    if (presentedFrame == presented) return;
+    presentedFrame = presented;
+    frameListener.accept(presented);
+  }
   public void setViewport(int top, int right, int bottom, int offset) {
     viewport = new Rect(0, top, right, bottom);
     followOffset = offset;
@@ -65,6 +76,7 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
     applyViewport();
   }
   @Override public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture texture) {
+    updatePresentedFrame(false);
     if (!rendererReleased) map.onSurfaceDestroyed(false);
     if (surface != null) { surface.release(); surface = null; }
     return true;
@@ -74,10 +86,13 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
   public void releaseRenderer() {
     if (rendererReleased) return;
     rendererReleased = true;
+    updatePresentedFrame(false);
     map.onSurfaceDestroyed(false);
     if (surface != null) { surface.release(); surface = null; }
   }
-  @Override public void onSurfaceTextureUpdated(@NonNull SurfaceTexture texture) {}
+  @Override public void onSurfaceTextureUpdated(@NonNull SurfaceTexture texture) {
+    if (!rendererReleased && surface != null) updatePresentedFrame(true);
+  }
   @Override public boolean onTouchEvent(MotionEvent event) {
     int action = event.getActionMasked();
     int pointer = event.getActionIndex();

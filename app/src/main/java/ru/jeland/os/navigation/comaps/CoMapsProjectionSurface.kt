@@ -26,7 +26,7 @@ internal var mainMapViewport by mutableStateOf<CoMapsViewport?>(null)
     var frame by remember(source){mutableStateOf<Bitmap?>(null)}
     LaunchedEffect(source) {
         while(true) {
-            if(source.isAvailable&&source.width>0&&source.height>0) {
+            if(source.hasPresentedFrame()&&source.width>0&&source.height>0) {
                 val width=minOf(source.width,1024)
                 val height=(source.height.toLong()*width/source.width).toInt().coerceAtLeast(1)
                 runCatching {source.getBitmap(width,height)}.getOrNull()?.let {frame=it}

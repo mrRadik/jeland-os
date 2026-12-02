@@ -1083,6 +1083,8 @@ Android разрешает доступ ко всем уведомлениям. 
 Убрать {0} из избранного	Remove {0} from favorites
 Диагностика ПП	Cluster diagnostics
 Самодиагностика ПП	Cluster self-test
+Каталог значков · {0} штатных состояний	Indicator catalog · {0} OEM states
+Пример приборки	Example instrument panel
 Пример уведомления	Sample notification
 Двигатель холодный	Engine is cold
 Нет связи · данные устарели	Disconnected · data is stale

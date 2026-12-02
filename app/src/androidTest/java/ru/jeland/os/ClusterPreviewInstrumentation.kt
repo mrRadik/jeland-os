@@ -25,6 +25,7 @@ class ClusterPreviewInstrumentation {
         val before=app.clusterProjection.applied.value
         ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
         ui.onNodeWithTag("open-cluster-diagnostics").performScrollTo().performClick()
+        ui.onNodeWithTag("cluster-self-test-catalog-title").assertIsDisplayed()
         ui.onNodeWithTag("cluster-diagnostics-icons").assertIsDisplayed()
         val panel=ui.onNodeWithTag("cluster-artwork").captureToImage().asAndroidBitmap()
         val hasPositionLamp=(84*panel.width/2048 until 144*panel.width/2048).any {x->
@@ -36,6 +37,9 @@ class ClusterPreviewInstrumentation {
         assertTrue("The dashboard artwork must show its position lamp",hasPositionLamp)
         val folder=File(ui.activity.getExternalFilesDir(null),"qa-cluster-self-test").apply {mkdirs()}
         File(folder,"panel-indicators.png").outputStream().use {panel.compress(Bitmap.CompressFormat.PNG,100,it)}
+        ui.onNodeWithTag("cluster-indicator-diagnostics").captureToImage().asAndroidBitmap().let {image->
+            File(folder,"full-catalog.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
+        }
         ui.waitUntil(4_000){ui.onAllNodesWithTag("cluster-self-test-phase-1").fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(5_000){ui.onAllNodesWithTag("cluster-self-test-phase-2").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithTag("cluster-road-alert",useUnmergedTree=true)

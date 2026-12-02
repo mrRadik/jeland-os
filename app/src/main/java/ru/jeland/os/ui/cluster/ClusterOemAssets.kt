@@ -14,7 +14,7 @@ internal enum class ClusterOemIcon(val file:String,val neutral:Boolean=false) {
     BELT_RED("LED_SeatBelt-Red.png"), BELT_GREEN("LED_SeatBelt-Green.png"), BELT_GREY("LED_SeatBelt-Grey.png"),
     EPB_RED("LED_EPB-Red.png"), EPB_YELLOW("LED_EPB-Yellow.png"),
     AUTO_HOLD_GREEN("LED_AVH-Green.png"), AUTO_HOLD_WHITE("LED_AVH-White.png"), AUTO_HOLD_YELLOW("LED_AVH-Yellow.png"),
-    START_STOP_GREEN("LED_StartStop-Green.png"), START_STOP_WHITE("LED_StartStop-White.png"), START_STOP_YELLOW("LED_StartStop-Yellow.png"),
+    START_STOP_GREEN("LED_StartStop-Green.png"), START_STOP_WHITE("LED_StartStop-White.png",true), START_STOP_YELLOW("LED_StartStop-Yellow.png"),
     ABS("LED_ABS-Yellow.png"), ESP("LED_ElecStability-Yellow.png"), ESP_OFF("LED_ElecStabilityOFF-Yellow.png"),
     EPS_YELLOW("LED_EPS-Yellow.png"), EPS_RED("LED_EPS-Red.png"), OIL_PRESSURE("LED_OilPressure-Red.png"),
     CHARGING("LED_Charging-Red.png"), AIRBAG("LED_AirBag-Red.png"), BRAKE_FLUID("LED_BrakeFluidLevel-Red.png"),
@@ -44,14 +44,19 @@ internal class ClusterOemAssets(private val resources:Resources) {
     private val cache=mutableMapOf<String,Bitmap>()
     private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val visibleBounds=mutableMapOf<Bitmap,Rect>()
-    private fun visibleOffset(source:Bitmap,scale:Float):Pair<Float,Float> {
-        val box=visibleBounds.getOrPut(source) {
-            var left=source.width;var top=source.height;var right=-1;var bottom=-1
-            for(y in 0 until source.height)for(x in 0 until source.width)if(Color.alpha(source.getPixel(x,y))>16) {
+    private fun visibleCrop(source:Bitmap):Rect=visibleBounds.getOrPut(source) {
+        var left=source.width;var top=source.height;var right=-1;var bottom=-1
+        val row=IntArray(source.width)
+        for(y in 0 until source.height) {
+            source.getPixels(row,0,source.width,0,y,source.width,1)
+            for(x in row.indices)if(Color.alpha(row[x])>16) {
                 left=minOf(left,x);top=minOf(top,y);right=maxOf(right,x);bottom=maxOf(bottom,y)
             }
-            if(right<0)Rect(0,0,source.width,source.height)else Rect(left,top,right+1,bottom+1)
         }
+        if(right<0)Rect(0,0,source.width,source.height)else Rect(left,top,right+1,bottom+1)
+    }
+    private fun visibleOffset(source:Bitmap,scale:Float):Pair<Float,Float> {
+        val box=visibleCrop(source)
         return (source.width/2f-box.exactCenterX())*scale to (source.height/2f-box.exactCenterY())*scale
     }
     fun bitmap(icon:ClusterOemIcon):Bitmap=bitmap(icon.assetPath)
@@ -72,15 +77,22 @@ internal class ClusterOemAssets(private val resources:Resources) {
         c.drawBitmap(source,crop,RectF(x+(size-width)/2,y+(size-height)/2,x+(size+width)/2,y+(size+height)/2),paint)
         paint.colorFilter=null
     }
-    fun draw(c:Canvas,icon:ClusterOemIcon,x:Float,y:Float,width:Float,height:Float=width,neutralTint:Int?=null,centerVisible:Boolean=false) {
+    fun draw(c:Canvas,icon:ClusterOemIcon,x:Float,y:Float,width:Float,height:Float=width,neutralTint:Int?=null,
+             centerVisible:Boolean=false,fitVisible:Boolean=false) {
         val source=bitmap(icon)
-        val scale=minOf(width/source.width,height/source.height)
-        val w=source.width*scale;val h=source.height*scale
-        val bounds=RectF(x+(width-w)/2,y+(height-h)/2,x+(width+w)/2,y+(height+h)/2)
-        if(centerVisible)visibleOffset(source,scale).let {(dx,dy)->bounds.offset(dx,dy)}
         // Only neutral pictograms follow theme text colour; blue/red/yellow/green states stay OEM.
         paint.colorFilter=if(icon.neutral&&neutralTint!=null)PorterDuffColorFilter(neutralTint,PorterDuff.Mode.SRC_IN)else null
-        c.drawBitmap(source,null,bounds,paint)
+        drawBitmap(c,source,x,y,width,height,centerVisible,fitVisible)
+    }
+    private fun drawBitmap(c:Canvas,source:Bitmap,x:Float,y:Float,width:Float,height:Float,centerVisible:Boolean,fitVisible:Boolean) {
+        val crop=if(fitVisible)visibleCrop(source)else null
+        val sourceWidth=crop?.width()?:source.width
+        val sourceHeight=crop?.height()?:source.height
+        val scale=minOf(width/sourceWidth,height/sourceHeight)
+        val w=sourceWidth*scale;val h=sourceHeight*scale
+        val bounds=RectF(x+(width-w)/2,y+(height-h)/2,x+(width+w)/2,y+(height+h)/2)
+        if(centerVisible&&crop==null)visibleOffset(source,scale).let {(dx,dy)->bounds.offset(dx,dy)}
+        c.drawBitmap(source,crop,bounds,paint)
     }
     private var navigationRelief:Bitmap?=null
     private var navigationReliefKey=""
@@ -113,18 +125,17 @@ internal class ClusterOemAssets(private val resources:Resources) {
         paint.colorFilter=null
         navigationRelief?.let {c.drawBitmap(it,null,RectF(-10f,-10f,110f,110f),paint)}
     }
-    fun drawNative(c:Canvas,icon:ClusterIndicatorSpec,x:Float,y:Float,size:Float,english:Boolean=false,textTint:Int=Color.WHITE,centerVisible:Boolean=false) {
+    fun drawNative(c:Canvas,icon:ClusterIndicatorSpec,x:Float,y:Float,size:Float,english:Boolean=false,textTint:Int=Color.WHITE,
+                   centerVisible:Boolean=false,fitVisible:Boolean=false) {
         val caption=if(english)icon.captionEn else icon.captionRu
         val pictureHeight=if(caption!=null)size*.72f else size
         if(icon.asset!=null) {
             val source=bitmap(icon.asset)
-            val scale=minOf(size/source.width,pictureHeight/source.height)
-            val w=source.width*scale;val h=source.height*scale
-            val tint=icon.fixedTint?:textTint.takeIf {icon.asset.endsWith("-White.png")||icon.key=="LED_DrivingModeNormal"}
+            val neutral=icon.asset.endsWith("-White.png")||icon.asset.endsWith("_white.png")||
+                icon.key=="LED_DrivingModeNormal"||icon.key=="LED_CoolantTempNormal"||icon.key=="LED_FuelLevel-Normal"
+            val tint=icon.fixedTint?:textTint.takeIf {neutral}
             paint.colorFilter=tint?.let {PorterDuffColorFilter(it,PorterDuff.Mode.SRC_IN)}
-            val bounds=RectF(x+(size-w)/2,y+(pictureHeight-h)/2,x+(size+w)/2,y+(pictureHeight+h)/2)
-            if(centerVisible)visibleOffset(source,scale).let {(dx,dy)->bounds.offset(dx,dy)}
-            c.drawBitmap(source,null,bounds,paint)
+            drawBitmap(c,source,x,y,size,pictureHeight,centerVisible,fitVisible)
             paint.colorFilter=null
         }else {
             paint.colorFilter=null;paint.color=textTint

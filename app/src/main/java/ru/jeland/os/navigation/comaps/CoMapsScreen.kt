@@ -50,13 +50,14 @@ private var currentSurface:JelandMapView?=null
 @Composable private fun CoMapsSurface(repository:CoMapsRepository,dark:Boolean,modifier:Modifier=Modifier,topOverlay:Int=0,bottomOverlay:Int=0,guidance:Boolean=false,projection:Boolean=false,compact:Boolean=false) {
     val owner=LocalLifecycleOwner.current
     val ownerState by owner.lifecycle.currentStateFlow.collectAsState()
+    val mapBackground=if(dark)Jeland.colors.map else Jeland.colors.raised
     val mainSource=mainMapSurface
     if(projection&&mainSource!=null) {
         CoMapsProjectionMirror(mainSource,modifier,compact)
         return
     }
     if(!ownerState.isAtLeast(Lifecycle.State.RESUMED)) {
-        Box(modifier.background(Jeland.colors.map))
+        Box(modifier.background(mapBackground))
         return
     }
     val ready by repository.ready.collectAsStateWithLifecycle()
@@ -65,6 +66,7 @@ private var currentSurface:JelandMapView?=null
     val context=LocalContext.current
     var view by remember {mutableStateOf<JelandMapView?>(null)}
     var size by remember {mutableStateOf(IntSize.Zero)}
+    var framePresented by remember {mutableStateOf(false)}
     LaunchedEffect(repository){repository.initialize()}
     LaunchedEffect(ready,dark){if(ready)repository.theme(dark)}
     DisposableEffect(lifecycle,ready) {
@@ -78,28 +80,37 @@ private var currentSurface:JelandMapView?=null
         lifecycle.lifecycle.addObserver(observer)
         onDispose {lifecycle.lifecycle.removeObserver(observer)}
     }
-    if(ready)AndroidView(factory={host->
-        currentSurface?.let {old->repository.surfacePaused();old.releaseRenderer();old.visibility=View.INVISIBLE}
-        JelandMapView(host,repository.locationHelper,object:MapRenderingListener {
-            override fun onRenderingCreated(){repository.surfaceReady()}
-            override fun onRenderingRestored(){repository.surfaceReady()}
-            override fun onRenderingInitializationFinished(){repository.surfaceReady()}
-        }).also {mapView->
-            mapView.map().setCallbackUnsupported {repository.error.value="Устройство не поддерживает отрисовку карты"}
-            mapView.map().onStart();mapView.map().onResume();currentSurface=mapView;view=mapView
-            if(!projection)mainMapSurface=mapView
+    if(ready)Box(modifier.background(mapBackground)) {
+        AndroidView(factory={host->
+            currentSurface?.let {old->repository.surfacePaused();old.releaseRenderer();old.visibility=View.INVISIBLE}
+            JelandMapView(host,repository.locationHelper,object:MapRenderingListener {
+                override fun onRenderingCreated(){repository.surfaceReady()}
+                override fun onRenderingRestored(){repository.surfaceReady()}
+                override fun onRenderingInitializationFinished(){repository.surfaceReady()}
+            },{framePresented=it}).also {mapView->
+                mapView.map().setCallbackUnsupported {repository.error.value="Устройство не поддерживает отрисовку карты"}
+                mapView.map().onStart();mapView.map().onResume();currentSurface=mapView;view=mapView
+                if(!projection)mainMapSurface=mapView
+            }
+        },modifier=Modifier.fillMaxSize().testTag("comaps-map").onSizeChanged {size=it},update={mapView->
+            if(currentSurface===mapView)coMapsViewport(size.width,size.height,topOverlay,bottomOverlay,guidance)?.let {
+                mapView.setViewport(it.top,it.right,it.bottom,it.followOffset)
+                if(mainMapSurface===mapView)mainMapViewport=it
+            }
+        },onRelease={old->
+            if(currentSurface===old){repository.surfacePaused();old.map().onPause();old.map().onStop();old.releaseRenderer();currentSurface=null}
+            if(mainMapSurface===old){mainMapSurface=null;mainMapViewport=null}
+            old.releaseRenderer()
+            view=null
+        })
+        if(!framePresented) {
+            // The texture can exist before CoMaps has submitted the first frame for this window.
+            Box(Modifier.matchParentSize().background(mapBackground).testTag("comaps-map-awaiting-frame"),
+                contentAlignment=Alignment.Center) {
+                error?.let {Label(it,Modifier.padding(20.dp))}
+            }
         }
-    },modifier=modifier.testTag("comaps-map").onSizeChanged {size=it},update={mapView->
-        if(currentSurface===mapView)coMapsViewport(size.width,size.height,topOverlay,bottomOverlay,guidance)?.let {
-            mapView.setViewport(it.top,it.right,it.bottom,it.followOffset)
-            if(mainMapSurface===mapView)mainMapViewport=it
-        }
-    },onRelease={old->
-        if(currentSurface===old){repository.surfacePaused();old.map().onPause();old.map().onStop();old.releaseRenderer();currentSurface=null}
-        if(mainMapSurface===old){mainMapSurface=null;mainMapViewport=null}
-        old.releaseRenderer()
-        view=null
-    })else Box(modifier.background(Jeland.colors.map),contentAlignment=Alignment.Center) {
+    }else Box(modifier.background(mapBackground),contentAlignment=Alignment.Center) {
         if(error!=null)Label(error!!,Modifier.padding(20.dp))else CircularProgressIndicator(color=Jeland.colors.accent)
     }
 }

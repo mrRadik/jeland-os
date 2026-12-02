@@ -13,7 +13,8 @@ object ClusterJ7Indicators {
     fun presentation(native:List<ClusterIndicatorSpec>):List<ClusterIndicatorSpec> {
         val frontBelt=native.any {it.bit in frontBeltBits}
         val shared=ClusterIndicatorCatalog.definitions.first {it.bit==107}.copy(captionRu=null,captionEn=null)
-        return native.filterNot {it.key.contains("SeatBelt")||it.key.startsWith("LED_DrivingMode")}
+        // The regular modes have a footer label. ECO+ has only an OEM lamp in the PPS table.
+        return native.filterNot {it.key.contains("SeatBelt")||(it.key.startsWith("LED_DrivingMode")&&it.bit!=205)}
             .map {if(it.bit in footerBits)it.copy(area=ClusterIndicatorArea.FOOTER)else it}+if(frontBelt)listOf(shared)else emptyList()
     }
     /** Existing lamp fallback uses the same OEM slots and assets as native packets. */
