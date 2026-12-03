@@ -38,10 +38,12 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
             if(!usingGaugeSpeed){
                 usingGaugeSpeed=true
                 onSpeedUnavailable()
+                gate.interrupted()
                 report("TRIP_CARINFO_SPEED using=119")
             }
             lastGaugeSpeedAt=sample.atMillis
             onSpeed(sample,wall,true)
+            if(automationConnected()&&enabled)observeMovement(sample,wall)
         }
     }
     private val speedRetry=object:Runnable {
@@ -54,7 +56,7 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
     }
     private fun automationConnected()=foreground&&!link.value.demo&&link.value.connected
     private fun wantsSpeed()=!link.value.demo&&(recordingTrip||automationConnected())
-    private fun wantsGauge()=!link.value.demo&&(recordingTrip||tripAutoStart&&automationConnected())
+    private fun wantsGauge()=!link.value.demo&&(recordingTrip||(tripAutoStart||enabled)&&automationConnected())
 
     private fun updateSpeedWatch() {
         main.removeCallbacks(speedRetry)
@@ -91,7 +93,8 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
     private val mutable=MutableStateFlow(AutomationTripState(enabled,gate.phase,gate.tripId))
     val state=mutable.asStateFlow()
     init {
-        runCatching {gate.boot(runCatching {Settings.Global.getInt(app.contentResolver,Settings.Global.BOOT_COUNT).toString()}.getOrNull())}
+        val boot=runCatching {Settings.Global.getInt(app.contentResolver,Settings.Global.BOOT_COUNT).toString()}.getOrNull()
+        runCatching {gate.boot(boot);engineGate.boot(boot)}
             .onFailure {publish("Ошибка сохранения состояния поездки; автоматических действий нет.")}
         CoroutineScope(SupervisorJob()+Dispatchers.Main.immediate).launch {
             link.map {it.demo to it.connected}.distinctUntilChanged().collect {
@@ -136,6 +139,7 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
     }
     fun setEnabled(value:Boolean) {
         enabled=value;store.put(LIVE_ENABLED,value.toString());gate.interrupted()
+        updateSpeedWatch()
         if(!value){onInvalidated();publish("Автоматический запуск выключен. Ручной запуск доступен.")}
         else publish("Автоматический запуск включён. Ожидаем событие, выбранное в сценарии.")
         checkConnection()
@@ -172,31 +176,35 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
                     if(usingGaugeSpeed){
                         usingGaugeSpeed=false
                         onSpeedUnavailable()
+                        gate.interrupted()
                     }
                 }
                 val sampleWallTime=wallTime-(received-sample.atMillis)
                 if(!usingGaugeSpeed)onSpeed(sample,sampleWallTime,!initial)
             }else if(!initial&&!recentGaugeSpeed())onSpeedUnavailable()
             if(!automationConnected()||!enabled)return@post
+            if(usingGaugeSpeed)return@post
             // A cached/polled moving value cannot prove a new trip, nor erase live confirmation.
             if(initial&&sample!=null&&kotlin.math.abs(sample.metresPerSecond)>.2)return@post
             if(sample==null){gate.interrupted();publish("Нет корректного свежего значения скорости; действий нет.");return@post}
-            val previous=gate.phase
-            val result=runCatching {gate.speed(sample.metresPerSecond,sample.atMillis,SystemClock.elapsedRealtime())}
-            if(result.isFailure){gate.interrupted();publish("Ошибка сохранения начала поездки. Сценарии не запускаются.");return@post}
-            val id=result.getOrNull()
-            if(id!=null){
-                publish("Начало поездки подтверждено. Выполняем подходящие сценарии один раз.")
-                onTripStarted(AutomationSession(java.util.UUID.fromString(id),wallTime,LaunchEvent.MOVEMENT,
-                    engineGate.engineOffMillis(wallTime)))
-            }
-            else if(gate.phase!=previous)publish(when(gate.phase) {
-                TripStartPhase.READY->"Остановка зафиксирована. Ждём начала движения."
-                TripStartPhase.CONFIRMING->"Подтверждаем устойчивое движение: от 5,4 км/ч, не менее 2,5 с."
-                TripStartPhase.WAIT_STOP->"Ждём достоверной остановки; открытие приложения на ходу не является стартом."
-                TripStartPhase.STARTED->"Поездка уже подтверждена. Остановка и переподключение её не повторяют."
-            })
+            observeMovement(sample,wallTime)
         }
+    }
+    private fun observeMovement(sample:VehicleSpeedSample,wallTime:Long) {
+        val previous=gate.phase
+        val result=runCatching {gate.speed(sample.metresPerSecond,sample.atMillis,SystemClock.elapsedRealtime())}
+        if(result.isFailure){gate.interrupted();publish("Ошибка сохранения начала поездки. Сценарии не запускаются.");return}
+        val id=result.getOrNull()
+        if(id!=null){
+            publish("Начало поездки подтверждено. Выполняем подходящие сценарии один раз.")
+            onTripStarted(AutomationSession(java.util.UUID.fromString(id),wallTime,LaunchEvent.MOVEMENT,
+                engineGate.engineOffMillis(wallTime)))
+        }else if(gate.phase!=previous)publish(when(gate.phase) {
+            TripStartPhase.READY->"Остановка зафиксирована. Ждём начала движения."
+            TripStartPhase.CONFIRMING->"Подтверждаем устойчивое движение: от 5,4 км/ч, не менее 2,5 с."
+            TripStartPhase.WAIT_STOP->"Ждём достоверной остановки; открытие приложения на ходу не является стартом."
+            TripStartPhase.STARTED->"Поездка уже подтверждена. Остановка и переподключение её не повторяют."
+        })
     }
     private fun recentGaugeSpeed()=wantsGauge()&&
         SystemClock.elapsedRealtime()-lastGaugeSpeedAt<=TripMeter.MAX_TRIP_GAP_MS
@@ -258,8 +266,15 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
                 speedEvent(bus.get(VDEvent(519,Bundle())),true)
             }
             main.post {connecting=false
-                if(result.isFailure){if(!recentGaugeSpeed())onSpeedUnavailable();gate.interrupted();report("AUTOMATION_TRIP_SOURCE_UNAVAILABLE ${result.exceptionOrNull()?.javaClass?.simpleName}");publish("Штатная скорость недоступна. Начало поездки не подтверждено.")}
-                else publish(if(gate.tripId!=null)"Эта поездка уже отмечена; повторного старта нет."else"Подключён штатный канал скорости. Ждём остановки и устойчивого движения.")
+                if(result.isFailure){
+                    report("AUTOMATION_TRIP_SOURCE_UNAVAILABLE ${result.exceptionOrNull()?.javaClass?.simpleName}")
+                    if(!recentGaugeSpeed()) {
+                        onSpeedUnavailable();gate.interrupted()
+                        publish("Штатная скорость недоступна. Начало поездки не подтверждено.")
+                    }
+                }else if(!usingGaugeSpeed&&gate.phase==TripStartPhase.WAIT_STOP) {
+                    publish("Подключён штатный канал скорости. Ждём остановки и устойчивого движения.")
+                }
             }
         }
     }

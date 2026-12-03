@@ -39,7 +39,7 @@ class AutomationEngine(
                 manualRuleId!=null->eligible+=rule
                 rule.launchEvent!=session.launchEvent->Unit
                 rule.triggerType==TriggerType.MANUAL->Unit
-                session.engineOffMillis?.let {it in 0 until rule.restartIntervalMinutes*60_000L}==true->
+                rule.restartIntervalMinutes>0&&session.engineOffMillis?.let {it in 0 until rule.restartIntervalMinutes*60_000L}==true->
                     result(rule,AutomationRunStatus.RESTART_TOO_SOON,"До запуска двигателя прошло меньше ${rule.restartIntervalMinutes} мин.")
                 rule.triggerType==TriggerType.SESSION_START->eligible+=rule
                 reading==null||!reading.fresh(now)->result(rule,AutomationRunStatus.NO_TEMPERATURE,"Нет актуальной наружной температуры. Действий нет.")

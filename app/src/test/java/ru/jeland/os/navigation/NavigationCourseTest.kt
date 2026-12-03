@@ -19,6 +19,27 @@ class NavigationCourseTest {
         assertEquals(90.0,t.update(point(east=10.0),2000,null,null,5.0)!!,.02)
         assertEquals(180.0,t.update(point(east=10.0,north=-10.0),3000,null,null,5.0)!!,.02)
     }
+    @Test fun consistentMovementOverridesAReceiverStuckAtZeroSpeedAndBearing() {
+        val t=tracker()
+        assertNull(t.update(origin,1000,0.0,0.0,5.0))
+        assertNull(t.update(point(east=10.0),2000,0.0,0.0,5.0))
+        assertEquals(90.0,t.update(point(east=20.0),3000,0.0,0.0,5.0)!!,.02)
+        assertEquals(90.0,t.update(point(east=20.0,north=-10.0),4000,0.0,0.0,5.0)!!,.02)
+        assertEquals(180.0,t.update(point(east=20.0,north=-20.0),5000,0.0,0.0,5.0)!!,.02)
+    }
+    @Test fun frozenNorthBearingDoesNotUndoTheDisplacementCourseBetweenUpdates() {
+        val t=tracker()
+        t.update(origin,1000,0.0,10.0,5.0)
+        t.update(point(east=10.0),2000,0.0,10.0,5.0)
+        assertEquals(90.0,t.update(point(east=20.0),3000,0.0,10.0,5.0)!!,.02)
+        assertEquals(90.0,t.update(point(east=22.0),4000,0.0,10.0,5.0)!!,.02)
+        assertEquals(0.0,t.update(point(east=22.0,north=10.0),5000,0.0,10.0,5.0)!!,.02)
+    }
+    @Test fun slowMovementAccumulatesAcrossZeroSpeedFixes() {
+        val t=tracker()
+        for(i in 0..5)assertNull(t.update(point(east=i*2.0),1000L+i*1000,0.0,0.0,5.0))
+        assertEquals(90.0,t.update(point(east=12.0),7000,0.0,0.0,5.0)!!,.02)
+    }
     @Test fun smallMovementsAccumulateInsteadOfResettingEveryFix() {
         val t=tracker();t.update(origin,1000,null,null,5.0)
         assertNull(t.update(point(east=2.0),2000,null,null,5.0))

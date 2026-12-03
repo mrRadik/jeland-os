@@ -1,12 +1,14 @@
 package ru.jeland.os
 
 import android.graphics.Bitmap
+import android.location.Location
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.organicmaps.sdk.downloader.CountryItem
 import app.organicmaps.sdk.Framework
+import app.organicmaps.sdk.R as CoMapsResources
 import app.organicmaps.sdk.location.LocationState
 import app.organicmaps.sdk.downloader.MapManager
 import app.organicmaps.sdk.routing.RoutingController
@@ -17,6 +19,7 @@ import org.junit.Test
 import ru.jeland.os.navigation.*
 import ru.jeland.os.navigation.comaps.*
 import java.io.File
+import kotlin.math.roundToInt
 
 /** Explicit local BlueStacks integration check; never runs downloads or test fixes on a car. */
 class CoMapsIntegrationInstrumentation {
@@ -219,6 +222,120 @@ class CoMapsIntegrationInstrumentation {
                 assertEquals(point.longitude,center[1],.01)
             }
         }finally {ui.runOnIdle {gps.endDemo();gps.start()}}
+    }
+    @Test fun renderedMapTurnsWithMovementWhenGpsReportsZeroSpeedAndBearing() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running"&&BuildConfig.DEMO_FEATURES)
+        val app=(ui.activity.application as JelandApplication).container
+        val gps=app.navigation.gps
+        val engine=app.navigation.comaps
+        ui.runOnIdle {app.firstRun.finish()}
+        ui.onNodeWithTag("nav-navigation").performClick()
+        ui.waitUntil(30_000){engine.ready.value&&mainMapSurface?.hasPresentedFrame()==true}
+        val map=checkNotNull(mainMapSurface)
+        val resources=map.resources
+        val padding=resources.getDimensionPixelSize(CoMapsResources.dimen.nav_frame_padding)
+        val compassX=map.width-map.width/2-resources.getDimensionPixelSize(CoMapsResources.dimen.margin_compass)-padding
+        val compassY=map.height/3+resources.getDimensionPixelSize(CoMapsResources.dimen.margin_compass_top)+padding
+        val radius=(16*resources.displayMetrics.density).toInt()
+        fun compassOffset():Double=ui.runOnIdle {
+            val bitmap=map.bitmap?:return@runOnIdle 0.0
+            var sum=0
+            var count=0
+            for(y in compassY-radius..compassY+radius)for(x in compassX-radius..compassX+radius) {
+                val color=bitmap.getPixel(x,y) and 0xffffff
+                if(color==0xf44336||color==0xc2352b){sum+=x-compassX;count++}
+            }
+            bitmap.recycle()
+            if(count==0)0.0 else sum.toDouble()/count
+        }
+        fun fix(lon:Double) {
+            ui.runOnIdle {gps.demoLocation(GeoPoint(42.5078,lon),0.0,0f)}
+            Thread.sleep(500)
+        }
+        try {
+            ui.runOnIdle {engine.stop(false);engine.setFollowing(false);map.map().updateCompassOffset(map.context,map.width/2,map.height/3,true)}
+            fix(1.5220)
+            ui.waitUntil(5_000){ui.runOnIdle {engine.locationHelper.savedLocation?.longitude==1.5220}}
+            ui.onNodeWithTag("navigation-recenter").performClick()
+            ui.waitUntil(5_000){ui.runOnIdle {Framework.nativeGetDrawScale()>=16}}
+            fix(1.5222);fix(1.5224)
+            ui.waitUntil(5_000){ui.runOnIdle {LocationState.getMode()==LocationState.FOLLOW_AND_ROTATE}}
+            assertEquals(90.0,gps.bearing.value!!,1.0)
+            ui.waitUntil(10_000){gps.bearing.value?.let {it in 85.0..95.0}==true&&kotlin.math.abs(compassOffset())>2}
+            val east=compassOffset()
+            fix(1.5222);fix(1.5220)
+            ui.waitUntil(10_000){gps.bearing.value?.let {it in 265.0..275.0}==true&&compassOffset()*east< -4}
+        }finally {
+            ui.runOnIdle {map.map().updateCompassOffset(map.context,0,0,true);gps.endDemo();gps.start()}
+        }
+    }
+
+    @Test fun guidanceKeepsTheRenderedPositionOnTheRouteWithAnImpreciseFix() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running"&&BuildConfig.DEMO_FEATURES)
+        val app=(ui.activity.application as JelandApplication).container
+        val engine=app.navigation.comaps
+        val gps=app.navigation.gps
+        val origin=GeoPoint(42.5078,1.5220)
+        ui.runOnIdle {app.firstRun.finish()}
+        ui.onNodeWithTag("nav-navigation").performClick()
+        ui.waitUntil(30_000){engine.ready.value&&mainMapSurface?.hasPresentedFrame()==true}
+        assumeTrue(ui.runOnIdle {MapManager.nativeGetStatus("Andorra")==CountryItem.STATUS_DONE})
+        fun fix(point:GeoPoint,bearing:Double,accuracy:Float) {
+            ui.runOnIdle {
+                engine.locationHelper.onLocationChanged(Location(engine.locationHelper.savedLocation?.provider?:"gps").apply {
+                    latitude=point.latitude;longitude=point.longitude;this.accuracy=accuracy
+                    this.bearing=bearing.toFloat();speed=8f
+                    time=System.currentTimeMillis();elapsedRealtimeNanos=android.os.SystemClock.elapsedRealtimeNanos()
+                })
+            }
+        }
+        fun centre()=ui.runOnIdle {Framework.nativeGetScreenRectCenter()}
+        try {
+            ui.runOnIdle {engine.stop(false);gps.demoLocation(origin,0.0,0f)}
+            ui.waitUntil(5_000){ui.runOnIdle {engine.locationHelper.savedLocation?.latitude==origin.latitude}}
+            ui.runOnIdle {engine.follow()}
+            ui.waitUntil(10_000){kotlin.math.abs(centre()[0]-origin.latitude)<.02}
+            ui.runOnIdle {engine.select(NavigationPlace("Encamp",GeoPoint(42.5367,1.5824)));engine.build()}
+            ui.waitUntil(30_000){engine.state.value.geometry.size>10&&RoutingController.get().isNavigating}
+            val route=engine.state.value.geometry.map {GeoPoint(it.second,it.first)}
+            val distance=FloatArray(1)
+            val (a,b)=route.zipWithNext().drop(4).dropLast(4).first {(a,b)->
+                Location.distanceBetween(a.latitude,a.longitude,b.latitude,b.longitude,distance)
+                distance[0]>75f
+            }
+            val bearing=checkNotNull(courseBetween(a,b))
+            val along=GeoPoint((a.latitude+b.latitude)/2,(a.longitude+b.longitude)/2)
+            val perpendicular=Math.toRadians(bearing+90.0)
+            val lateral=GeoPoint(along.latitude+37*kotlin.math.cos(perpendicular)/111320,
+                along.longitude+37*kotlin.math.sin(perpendicular)/(111320*kotlin.math.cos(Math.toRadians(along.latitude))))
+            val closestToRaw=checkNotNull(CoMapsDestinationRecovery.closestRoadPoint(lateral,route))
+            Location.distanceBetween(lateral.latitude,lateral.longitude,closestToRaw.latitude,closestToRaw.longitude,distance)
+            assertTrue("The test fix must be outside the default 30 m snap tolerance",distance[0]>30f)
+            repeat(3){fix(along,bearing,3f);Thread.sleep(800)}
+            ui.waitUntil(5_000){ui.runOnIdle {Framework.nativeGetRouteFollowingInfo()?.routingSessionState?.name=="OnRoute"}}
+            ui.runOnIdle {
+                val map=checkNotNull(mainMapSurface)
+                Framework.nativeSet3dMode(false,false)
+                // In 2D, place the native follow anchor at the viewport origin
+                // so the reported camera centre is the vehicle coordinate.
+                val arrowBottom=12.0*2.2*1.2*map.resources.displayMetrics.density
+                map.setViewport(0,map.width,map.height,(map.height/2.0-arrowBottom).roundToInt())
+            }
+            fix(along,bearing,3f);Thread.sleep(1300)
+            val onRoad=centre()
+            repeat(3){fix(lateral,bearing,45f);Thread.sleep(800)}
+            val withNoise=centre()
+            ui.runOnIdle {
+                assertEquals("OnRoute",Framework.nativeGetRouteFollowingInfo()?.routingSessionState?.name)
+                assertEquals(lateral.longitude,engine.locationHelper.savedLocation!!.longitude,1e-8)
+            }
+            for((name,coordinates) in listOf("precise" to onRoad,"imprecise" to withNoise)) {
+                val rendered=GeoPoint(coordinates[0],coordinates[1])
+                val road=checkNotNull(CoMapsDestinationRecovery.closestRoadPoint(rendered,route))
+                Location.distanceBetween(road.latitude,road.longitude,rendered.latitude,rendered.longitude,distance)
+                assertTrue("$name fix rendered ${distance[0]} m off the route at $rendered, planned $along, received $lateral",distance[0]<8f)
+            }
+        }finally {ui.runOnIdle {Framework.nativeSet3dMode(true,false);engine.stop(false);gps.endDemo();gps.start()}}
     }
     @Test fun startingAfterADestinationSelectionKeepsOneCameraAndCompactGuidancePanels() {
         assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running")

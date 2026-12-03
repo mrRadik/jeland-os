@@ -82,12 +82,16 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         recoveryDeadline?.cancel();recoveryDeadline=null
     }
     private val positionModeListener=LocationState.ModeChangeListener {mode->
-        if(surfaceVisible&&!routeTransition&&!changingFollow&&(!pendingFollow||centeredForFollow)&&mode in listOf(LocationState.NOT_FOLLOW,LocationState.NOT_FOLLOW_NO_POSITION)) {
-            following.value=false;pendingFollow=false;centeredForFollow=false
-        }
-        if(mode==LocationState.FOLLOW&&following.value) {
-            pendingFollow=true
-            applyPendingFollow()
+        if(following.value)when(mode) {
+            LocationState.PENDING_POSITION, LocationState.NOT_FOLLOW_NO_POSITION->{
+                pendingFollow=true;centeredForFollow=false
+            }
+            LocationState.FOLLOW->{pendingFollow=true;applyPendingFollow()}
+            LocationState.NOT_FOLLOW->{
+                if(surfaceVisible&&!routeTransition&&!changingFollow&&(!pendingFollow||centeredForFollow)) {
+                    following.value=false;pendingFollow=false;centeredForFollow=false
+                }else applyPendingFollow()
+            }
         }
     }
     val locationHelper:LocationHelper get()=checkNotNull(core).locationHelper
@@ -310,18 +314,16 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
                     if(!following.value||!surfaceVisible)return@launch
                     val previous=LocationState.getMode()
                     if(previous==LocationState.FOLLOW_AND_ROTATE){centeredForFollow=true;pendingFollow=false;routeTransition=false;return@launch}
+                    // CoMaps assigns the first fix asynchronously. Pressing its
+                    // mode button while pending cancels the location search.
+                    if(previous==LocationState.PENDING_POSITION)return@launch
                     if(previous==LocationState.FOLLOW) {
                         centeredForFollow=true
                         routeTransition=false
                         // At rest there may be no trustworthy course. Stay
                         // centered; a later moving fix completes rotation.
                         val latest=locationHelper.savedLocation?:return@launch
-                        if(gps.bearing.value==null&&!(latest.hasBearing()&&latest.hasSpeed()&&latest.speed>=1f))return@launch
-                        if(automaticZoom&&!journey.started) {
-                            val zoom=drivingZoom.level
-                            Framework.nativeZoomToPoint(latest.latitude,latest.longitude,zoom,false)
-                            appliedDrivingZoom=zoom
-                        }
+                        if(!latest.hasBearing())return@launch
                     }
                     LocationState.nativeSwitchToNextMode()
                     // Camera state is updated by the renderer asynchronously.
@@ -441,7 +443,7 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         }
         if(!journey.started)journey.built(state.value.geometry.hashCode(),true)
         allowFollow=true;routeTransition=true;following.value=true;pendingFollow=true;centeredForFollow=false
-        followJob?.cancel();changingFollow=true
+        followJob?.cancel()
         searchJob?.cancel();SearchEngine.INSTANCE.cancel()
         Framework.nativeDeactivatePopup();Framework.nativeDeactivateMapSelectionCircle(false)
         automaticZoom=true;appliedDrivingZoom=null
@@ -454,7 +456,7 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         if(BuildConfig.DEMO_FEATURES&&demoDriving.value)playDemoRoute()
         followJob=scope.launch {
             delay(850)
-            changingFollow=false;followJob=null;applyPendingFollow();applyDrivingZoom()
+            followJob=null;applyPendingFollow();applyDrivingZoom()
         }
     }
     internal fun updateGuidance(location:Location?=null) {

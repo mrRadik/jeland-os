@@ -25,6 +25,25 @@ class AutomationEngineStartGateTest {
         assertNull(gate.sample(1,4,25000,25000))
         assertEquals(id,AutomationEngineStartGate(store).cycleId)
     }
+    @Test fun headUnitRebootRearmsWithoutUsingAnOldParkingDuration() {
+        val store=MemorySettingsStore()
+        store.put("automation.engineStart.stoppedAt","1000")
+        val before=AutomationEngineStartGate(store)
+        before.boot("12")
+        before.sample(1,4,0,0,wallMillis=2000)
+        val first=before.sample(1,4,1000,1000,wallMillis=3000)
+        assertNotNull(first)
+        AutomationEngineStartGate(store).apply {boot("12");assertEquals(first,cycleId)}
+
+        val rebooted=AutomationEngineStartGate(store)
+        rebooted.boot("13")
+        assertNull(rebooted.cycleId)
+        assertNull(rebooted.sample(1,4,0,0,wallMillis=10000))
+        val next=rebooted.sample(1,4,1000,1000,wallMillis=11000)
+        assertNotNull(next)
+        assertNotEquals(first,next)
+        assertNull(rebooted.engineOffMillis(11000))
+    }
     @Test fun confirmedEngineAndIgnitionOffOrRealSleepRearm() {
         val gate=AutomationEngineStartGate(MemorySettingsStore())
         gate.sample(1,4,0,0);val first=gate.sample(1,4,5000,5000)

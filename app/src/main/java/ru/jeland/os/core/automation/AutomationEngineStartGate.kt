@@ -22,12 +22,19 @@ class AutomationEngineStartGate(private val store:SettingsStore) {
     private var stoppedSince:Long?=null
     fun interrupted(){last=null;since=null;startWall=null;stoppedSince=null}
     fun vehicleSlept(wallMillis:Long?=System.currentTimeMillis()){
-        if(wallMillis!=null&&(cycleId!=null||sawRunning)) {
-            persist(STOPPED_AT,wallMillis.toString())
+        if(cycleId!=null||sawRunning) {
+            persist(STOPPED_AT,wallMillis?.toString().orEmpty())
             lastStopWall=wallMillis
         }
         if(cycleId!=null)persist(ACTIVE,"")
         cycleId=null;cycleEngineOffMillis=null;sawRunning=false;interrupted()
+    }
+    fun boot(identity:String?) {
+        if(identity.isNullOrBlank())return
+        val previous=store.string(BOOT,"")
+        if(previous==identity)return
+        if(previous.isNotEmpty())vehicleSlept(null)
+        persist(BOOT,identity)
     }
     fun engineOffMillis(wallMillis:Long):Long? {
         if(cycleId!=null)return cycleEngineOffMillis
@@ -64,5 +71,6 @@ class AutomationEngineStartGate(private val store:SettingsStore) {
     companion object {
         private const val ACTIVE="automation.engineStart.active"
         private const val STOPPED_AT="automation.engineStart.stoppedAt"
+        private const val BOOT="automation.engineStart.boot"
     }
 }

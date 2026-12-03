@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
+import struct
 import subprocess
 import urllib.request
 import zipfile
@@ -20,6 +21,117 @@ VERSION = "v2026.10.05-19"
 SHA256 = "7eea2f49dd79e583e14cd9ebac3b98e754b3e351dad2522530e40cedf9b5987a"
 URL = "https://codeberg.org/comaps/comaps/releases/download/" + VERSION + "/CoMaps-26100519-main-release.apk"
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def initialize_camera_direction(abi: str, library: bytes) -> bytes:
+    # Backport `bool m_preferRouteDirectionInRouting = false` in
+    # df::MyPositionController. The pinned constructor leaves that byte
+    # uninitialized, so free driving can use the unset route angle (north).
+    # Both patches initialize it in the existing store of adjacent flags.
+    # These are file offsets in the verified APKs above and below.
+    patches = {
+        # Widen the initial zero store. The following store sets autozoom.
+        "arm64-v8a": (0x64D438, "bf820139", "bf6200b9"),
+        # Zero the other bytes in the same store as the autozoom parameter.
+        "x86_64": (
+            0x683275,
+            "c683b800000000 410fb64714 8883b9000000",
+            "410fb64714 c1e008 8983b8000000 0f1f4000",
+        ),
+    }
+    if abi not in patches:
+        return library
+    offset, expected_hex, replacement_hex = patches[abi]
+    expected = bytes.fromhex(expected_hex)
+    replacement = bytes.fromhex(replacement_hex)
+    end = offset + len(expected)
+    if library[offset:end] != expected or len(replacement) != len(expected):
+        raise SystemExit(f"CoMaps camera patch does not match the pinned {abi} library")
+    return library[:offset] + replacement + library[end:]
+
+
+def extend_executable_segment(library: bytearray, start: int, code: bytes):
+    # Keep every existing virtual address. Insert a page in the file at the
+    # end of the executable PT_LOAD and move subsequent file offsets only.
+    if library[:6] != b"\x7fELF\x02\x01":
+        raise SystemExit("Expected a little-endian ELF64 CoMaps library")
+    program_headers, section_headers = struct.unpack_from("<QQ", library, 32)
+    program_size, program_count, section_size, section_count = struct.unpack_from("<HHHH", library, 54)
+    segments = [program_headers + i * program_size for i in range(program_count)]
+    loads = [(p, *struct.unpack_from("<IIQQQQQQ", library, p)) for p in segments]
+    executable = next((entry for entry in loads if entry[1:3] == (1, 5)), None)
+    if executable is None:
+        raise SystemExit("CoMaps library has no executable segment")
+    header, _, _, offset, address, _, file_size, memory_size, page_size = executable
+    if (offset != 0 or address != 0 or file_size != start or memory_size != start or
+            len(code) > page_size or section_headers <= start or
+            any(entry[4] < start + len(code) for entry in loads if entry[1] == 1 and entry != executable)):
+        raise SystemExit("Unexpected CoMaps executable segment layout")
+    struct.pack_into("<QQ", library, header + 32, start + len(code), start + len(code))
+    for header in segments:
+        (offset,) = struct.unpack_from("<Q", library, header + 8)
+        if offset >= start:
+            struct.pack_into("<Q", library, header + 8, offset + page_size)
+    for i in range(section_count):
+        field = section_headers + i * section_size + 24
+        (offset,) = struct.unpack_from("<Q", library, field)
+        if offset >= start:
+            struct.pack_into("<Q", library, field, offset + page_size)
+    struct.pack_into("<Q", library, 40, section_headers + page_size)
+    library[start:start] = code.ljust(page_size, b"\0")
+
+
+def keep_imprecise_fixes_on_route(abi: str, library: bytes) -> bytes:
+    # In Route::MatchLocationToRoute, let the displayed position use up to 45 m
+    # of the reported horizontal uncertainty in addition to the normal route
+    # tolerance. RoutingSession calls this only after checking raw GPS and
+    # confirming OnRoute. Return through the original fake-segment check.
+    if abi == "arm64-v8a":
+        offset, stub = 0x72A110, 0xDC4320
+        expected = bytes.fromhex("a11240fd 0020611e aa000054")
+
+        def branch(source, target):
+            return 0x14000000 | ((target - source) // 4 & 0x03FFFFFF)
+
+        redirect = struct.pack("<III", branch(offset, stub), 0xD503201F, 0xD503201F)
+        instructions = (
+            0xFD401261,  # ldr d1, [x19, #0x20] (GPS accuracy)
+            0x5C000122,  # ldr d2, stub + 40 (45 m)
+            0x1E627821,  # fminnm d1, d1, d2
+            0xFD4012A2,  # ldr d2, [x21, #0x20] (route tolerance)
+            0x1E626821,  # fmaxnm d1, d1, d2
+            0x1E612000,  # fcmp d0, d1
+            0x5400004B,  # b.lt stub + 32
+            branch(stub + 28, 0x72A12C),
+            branch(stub + 32, offset + len(expected)),
+            0xD503201F,
+        )
+        code = struct.pack("<10Id", *instructions, 45.0)
+    elif abi == "x86_64":
+        offset, stub = 0x79D31A, 0xF8E0A0
+        expected = bytes.fromhex("66410f2e4620 0f830e010000")
+        redirect = b"\xe9" + struct.pack("<i", stub - offset - 5) + b"\x90" * 7
+        code = bytes.fromhex(
+            "f20f104b20 "      # movsd xmm1, [rbx + 0x20] (GPS accuracy)
+            "f20f5d0d15000000 "  # minsd xmm1, [stub + 34] (45 m)
+            "f2410f5f4e20 "    # maxsd xmm1, [r14 + 0x20] (route tolerance)
+            "660f2ec1 0f83"    # ucomisd xmm0, xmm1; jae failure
+        )
+        code += struct.pack("<i", 0x79D434 - (stub + len(code) + 4))
+        code += b"\xe9" + struct.pack("<i", offset + len(expected) - (stub + len(code) + 5))
+        code += struct.pack("<d", 45.0)
+    else:
+        return library
+    if library[offset:offset + len(expected)] != expected:
+        raise SystemExit(f"CoMaps route projection patch does not match the pinned {abi} library")
+    patched = bytearray(library)
+    patched[offset:offset + len(expected)] = redirect
+    extend_executable_segment(patched, stub, code)
+    return bytes(patched)
+
+
+def prepare_native_library(abi: str, library: bytes) -> bytes:
+    return keep_imprecise_fixes_on_route(abi, initialize_camera_direction(abi, library))
 
 
 def complete_android_plurals(resources: ET.Element, qualifier: str):
@@ -117,12 +229,14 @@ def prepare(output: Path):
                 continue
             if name.parts[0] == "assets" and not str(name).startswith("assets/dexopt/"):
                 destination = output.joinpath(*name.parts)
+                content = archive.read(item)
             elif str(name) in ("lib/arm64-v8a/liborganicmaps.so", "lib/armeabi-v7a/liborganicmaps.so"):
                 destination = output / "jniLibs" / name.parts[1] / name.name
+                content = prepare_native_library(name.parts[1], archive.read(item))
             else:
                 continue
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_bytes(archive.read(item))
+            destination.write_bytes(content)
             count += 1
     countries = json.loads((output / "assets/countries.txt").read_text(encoding="utf-8"))
     # Same overview maps as the upstream full distribution. Regions remain
@@ -188,9 +302,11 @@ def prepare(output: Path):
     with zipfile.ZipFile(x86_cache) as archive:
         target = output / "jniLibs/x86_64/liborganicmaps.so"
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(archive.read("lib/x86_64/liborganicmaps.so"))
+        target.write_bytes(prepare_native_library("x86_64", archive.read("lib/x86_64/liborganicmaps.so")))
     provenance={"version": VERSION, "commit": actual, "sha256": SHA256, "url": URL,
-                "x86_64": {"url": x86_url, "sha256": x86_hash}}
+                "x86_64": {"url": x86_url, "sha256": x86_hash},
+                "patches": ["Initialize MyPositionController route direction preference on arm64-v8a and x86_64",
+                            "Use bounded GPS uncertainty for the displayed position on an active route"]}
     (output / "provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     (output / "assets/licenses/comaps/source.json").write_text(json.dumps(provenance, indent=2) + "\n")
     print(f"Prepared CoMaps {VERSION}: {count} engine assets/libraries")
