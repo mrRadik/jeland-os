@@ -6,7 +6,7 @@ internal class CoMapsDrivingZoom {
     private var band: Int? = null
     private var pendingBand: Int? = null
     private var lastFixAt: Long? = null
-    val level: Int get() = 18 - (band ?: 0)
+    val level: Int get() = 17 - (band ?: 0)
 
     fun update(speedMps: Double, at: Long) {
         if (!speedMps.isFinite() || speedMps !in 0.0..70.0 || lastFixAt?.let { at <= it } == true) return

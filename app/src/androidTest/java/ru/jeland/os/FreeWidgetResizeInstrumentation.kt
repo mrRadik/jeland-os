@@ -13,6 +13,41 @@ import java.io.File
 
 class FreeWidgetResizeInstrumentation {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+
+    @Test fun fuelAndBatteryKeepTheirGaugesAndScaleInBothDimensions() {
+        val app=(ui.activity.application as JelandApplication).container
+        val original=app.preferences.state.value
+        val initial=FreeDashboardLayout(listOf(
+            DashboardWidget(DashboardWidgetKind.FUEL,0,0,columns=3,rows=2),
+            DashboardWidget(DashboardWidgetKind.BATTERY,6,0,columns=3,rows=2)))
+        fun gauge(tag:String)=ui.onNodeWithTag(tag,useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+        try {
+            ui.runOnIdle {app.firstRun.finish();app.preferences.change(original.copy(style=DashboardStyle.FREE,freeLayout=initial))}
+            for((kind,tag) in listOf(DashboardWidgetKind.FUEL to "fuel-gauge-scale",DashboardWidgetKind.BATTERY to "battery-gauge-scale")) {
+                val compact=gauge(tag)
+                ui.onNodeWithTag("free-edit").performClick()
+                ui.onNodeWithTag("free-select-${kind.name}").performClick()
+                val cell=ui.onNodeWithTag("free-canvas").fetchSemanticsNode().boundsInRoot.width/12f
+                ui.onNodeWithTag("free-resize-${kind.name}-BOTTOM_RIGHT",useUnmergedTree=true).performTouchInput {
+                    swipe(center,center+Offset(cell,0f),500)
+                }
+                ui.onNodeWithTag("free-save").performClick()
+                val wide=gauge(tag)
+                assertTrue("The gauge grows when only width changes",wide.width>compact.width)
+                assertEquals(WidgetFootprint(4,2),app.preferences.state.value.freeLayout.widgets.first {it.kind==kind}.footprint)
+                ui.onNodeWithTag("free-edit").performClick()
+                ui.onNodeWithTag("free-select-${kind.name}").performClick()
+                ui.onNodeWithTag("free-size-LARGE").performClick()
+                ui.onNodeWithTag("free-save").performClick()
+                assertTrue("The gauge continues to grow when height increases",gauge(tag).height>wide.height)
+            }
+            ui.onNodeWithTag("fuel-widget").performClick()
+            ui.onNodeWithTag("popup-fuel").assertIsDisplayed()
+            ui.onNodeWithTag("close-popup").performClick()
+            ui.onNodeWithTag("battery-widget").performClick()
+            ui.onNodeWithTag("popup-battery").assertIsDisplayed()
+        }finally {ui.runOnIdle {app.preferences.change(original)}}
+    }
     @Test fun allCornersResizeSquaresWrapAndOverlappingLayersPersist() {
         val instrumentation=InstrumentationRegistry.getInstrumentation()
         val emulator=instrumentation.uiAutomation.executeShellCommand("getprop init.svc.bstsvcmgrtest").use {fd->

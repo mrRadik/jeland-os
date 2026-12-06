@@ -67,8 +67,11 @@ class ConnectivityInstrumentation {
         }
         ui.runOnIdle {reading=ConnectivityState(available=true,wifiEnabled=false,bluetoothEnabled=false,bluetoothConnected=false)}
         ui.onNodeWithTag("mobile-network-type").assertTextEquals("—")
-        ui.onNodeWithTag("wifi-indicator").assertContentDescriptionEquals("Wi-Fi выключен")
-        ui.onNodeWithTag("bluetooth-indicator").assertContentDescriptionEquals("Bluetooth выключен")
+        ui.onNodeWithTag("wifi-indicator").assertDoesNotExist()
+        ui.onNodeWithTag("bluetooth-indicator").assertDoesNotExist()
+        ui.runOnIdle {reading=ConnectivityState(available=true,wifiEnabled=true,bluetoothEnabled=true,bluetoothConnected=false)}
+        ui.onNodeWithTag("wifi-indicator").assertDoesNotExist()
+        ui.onNodeWithTag("bluetooth-indicator").assertDoesNotExist()
         capture("radios-off")
     }
     @Test fun carButtonDispatchesToNativeSettingsInsteadOfDemoCarPage() {
@@ -85,6 +88,7 @@ class ConnectivityInstrumentation {
             ui.onNodeWithText("Инженерное меню недоступно на этом устройстве.").assertIsDisplayed()
             assertEquals("Engineering must not fall back to settings",1,monitor.hits)
             ui.onNodeWithTag("nav-settings").performClick()
+            ui.onNodeWithTag("settings-tab-development").performScrollTo().performClick()
             ui.onNodeWithTag("open-demo-car").performScrollTo().performClick()
             ui.onNodeWithTag("car-tab-quick").assertExists()
         } finally {instrumentation.removeMonitor(monitor)}

@@ -22,8 +22,8 @@ android {
         applicationId = "ru.jeland.os"
         minSdk = 30
         targetSdk = 35
-        versionCode = 152
-        versionName = "1.4.5"
+        versionCode = 153
+        versionName = "1.4.6"
         providers.gradleProperty("releaseVersionCode").orNull?.let { versionCode = it.toInt().also { code -> require(code > 0) } }
         providers.gradleProperty("releaseVersionName").orNull?.let { versionName = it }
         // Native ARM64 on the HU, native x86_64 in BlueStacks (no ARM GL bridge).

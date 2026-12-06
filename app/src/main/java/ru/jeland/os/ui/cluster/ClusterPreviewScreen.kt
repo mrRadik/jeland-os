@@ -53,14 +53,22 @@ import ru.jeland.os.ui.*
 import ru.jeland.os.ui.theme.*
 import java.util.Date
 
-@Composable internal fun ClusterDesignSettings(state:UiState,model:MainViewModel,onPreview:()->Unit) {
+@Composable internal fun ClusterDesignSettings(state:UiState,onPreview:()->Unit) {
+    Panel(Modifier.fillMaxWidth().testTag("cluster-settings")) {
+        Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)){SectionTitle("Оформление приборной панели",state.preferences.clusterDesign.title)}
+            Control("Настроить",Modifier.testTag("open-cluster-preview"),onClick=onPreview)
+        }
+    }
+}
+
+@Composable internal fun ClusterTools(state:UiState,model:MainViewModel) {
     val projection=model.dependencies.clusterProjection
     val selfTest by projection.selfTest.collectAsStateWithLifecycle()
     val output by projection.applied.collectAsStateWithLifecycle()
-    Panel(Modifier.fillMaxWidth().testTag("cluster-settings")) {
+    var guide by rememberSaveable {mutableStateOf(false)}
+    Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(22.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f)){SectionTitle("Приборная панель",state.preferences.clusterDesign.title)}
-            Control("Настроить",Modifier.testTag("open-cluster-preview"),onClick=onPreview)
             Control("Диагностика ПП",Modifier.testTag("open-cluster-diagnostics")) {
                 val now=SystemClock.elapsedRealtime()
                 val health=state.car.clusterNativeFeedHealth(now)
@@ -69,13 +77,15 @@ import java.util.Date
                     state.car.clusterTelemetry.interruptedAtMillis==null&&panel.canProjectSelfTest())
                 projection.startSelfTest(parked)
             }
+            Control("Значки приборной панели",Modifier.testTag("open-cluster-indicator-guide")){guide=true}
         }
     }
+    if(guide)ClusterIndicatorGuide {guide=false}
     selfTest?.let {request->
         Dialog(onDismissRequest=projection::cancelSelfTest,properties=DialogProperties(usePlatformDefaultWidth=false)) {
             val design=(output?.design?:state.preferences.clusterDesign).takeUnless {it==ClusterDesign.ORIGINAL}?:ClusterDesign.CLASSIC
             ClusterSelfTestArtwork(request,design,state.dark,output?.accent?:state.preferences.clusterAccent,
-                Modifier.padding(12.dp).widthIn(max=1040.dp).fillMaxWidth().fillMaxHeight(.90f))
+                Modifier.padding(12.dp).widthIn(max=1040.dp).fillMaxWidth())
         }
     }
 }

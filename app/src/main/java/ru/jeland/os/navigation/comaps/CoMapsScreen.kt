@@ -47,7 +47,7 @@ import ru.jeland.os.ui.theme.*
 // transfer ownership before attaching the next surface, including the home map.
 private var currentSurface:JelandMapView?=null
 
-@Composable private fun CoMapsSurface(repository:CoMapsRepository,dark:Boolean,modifier:Modifier=Modifier,topOverlay:Int=0,bottomOverlay:Int=0,guidance:Boolean=false,projection:Boolean=false,compact:Boolean=false) {
+@Composable private fun CoMapsSurface(repository:CoMapsRepository,dark:Boolean,modifier:Modifier=Modifier,topOverlay:Int=0,bottomOverlay:Int=0,guidance:Boolean=false,projection:Boolean=false,compact:Boolean=false,bottomOverlayCoversCar:Boolean=true) {
     val owner=LocalLifecycleOwner.current
     val ownerState by owner.lifecycle.currentStateFlow.collectAsState()
     val mapBackground=if(dark)Jeland.colors.map else Jeland.colors.raised
@@ -62,6 +62,7 @@ private var currentSurface:JelandMapView?=null
     }
     val ready by repository.ready.collectAsStateWithLifecycle()
     val error by repository.error.collectAsStateWithLifecycle()
+    val following by repository.following.collectAsStateWithLifecycle()
     val lifecycle=LocalLifecycleOwner.current
     val context=LocalContext.current
     var view by remember {mutableStateOf<JelandMapView?>(null)}
@@ -93,8 +94,9 @@ private var currentSurface:JelandMapView?=null
                 if(!projection)mainMapSurface=mapView
             }
         },modifier=Modifier.fillMaxSize().testTag("comaps-map").onSizeChanged {size=it},update={mapView->
-            if(currentSurface===mapView)coMapsViewport(size.width,size.height,topOverlay,bottomOverlay,guidance)?.let {
-                mapView.setViewport(it.top,it.right,it.bottom,it.followOffset)
+            val cameraBottomOverlay=if(bottomOverlayCoversCar)bottomOverlay else 0
+            if(currentSurface===mapView)coMapsViewport(size.width,size.height,topOverlay,cameraBottomOverlay,following,mapView.minimumFollowOffset())?.let {
+                mapView.setViewport(it.cameraTop,it.right,it.bottom,it.followOffset,guidance&&following,bottomOverlay)
                 if(mainMapSurface===mapView)mainMapViewport=it
             }
         },onRelease={old->
@@ -156,13 +158,16 @@ private var currentSurface:JelandMapView?=null
     val c=Jeland.colors
     val guidance=state.active&&!state.preview
     var topOverlay by remember {mutableIntStateOf(0)}
-    var bottomOverlay by remember {mutableIntStateOf(0)}
+    var bottomOverlay by remember {mutableStateOf(IntSize.Zero)}
     val gap=with(LocalDensity.current){8.dp.roundToPx()}
     val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){repository.resume();if(following)repository.follow()}
     LaunchedEffect(query.text,ready){repository.search(query.text)}
     BackHandler(sheet!=null){sheet=null}
     BoxWithConstraints(Modifier.fillMaxSize().testTag("comaps-navigation-screen")) {
-        CoMapsSurface(repository,dark,Modifier.fillMaxSize(),topOverlay+gap,bottomOverlay+gap,guidance)
+        // A left-aligned bottom control only needs clearance if it reaches the lane of the marker.
+        val bottomOverlayCoversCar=with(LocalDensity.current){bottomOverlay.width.toDp()}>=maxWidth/2-24.dp
+        CoMapsSurface(repository,dark,Modifier.fillMaxSize(),topOverlay+gap,bottomOverlay.height+gap,guidance,
+            bottomOverlayCoversCar=bottomOverlayCoversCar)
         val width=(maxWidth-28.dp).coerceAtMost(620.dp)
         val maneuverWidth=if(guidance)(maxWidth*.72f).coerceAtMost(390.dp)else width
         Column(Modifier.align(Alignment.TopStart).onSizeChanged {topOverlay=it.height}.padding(14.dp).width(maneuverWidth),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -193,7 +198,7 @@ private var currentSurface:JelandMapView?=null
             RoundControl(JIcons.Settings,"Настройки карты",Modifier.testTag("navigation-options")){sheet="options"}
         }
         val summaryWidth=if(guidance||state.arrived)(maxWidth*.65f).coerceAtMost(360.dp)else width
-        Column(Modifier.align(Alignment.BottomStart).onSizeChanged {bottomOverlay=it.height}.padding(14.dp).width(summaryWidth),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).onSizeChanged {bottomOverlay=it}.padding(14.dp).widthIn(max=summaryWidth),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if(message.isNotBlank())Panel(Modifier.fillMaxWidth()) {Label(message,Modifier.padding(14.dp),small=true)}
             if(missing.isNotEmpty())Control("Скачать недостающие карты",Modifier.fillMaxWidth()){sheet="maps"}
             if(guidance||state.arrived)Panel(Modifier.fillMaxWidth().testTag("navigation-trip-summary")) {
@@ -247,7 +252,7 @@ private var currentSurface:JelandMapView?=null
                 else Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal=18.dp).padding(bottom=18.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     if(sheet=="voice")NavigationVoiceLicensePanel(repository.voice){sheet="options";repository.voice.test()}
                     else {
-                        SettingsToggle("Следовать за автомобилем","Автомобиль остаётся в центре, карта поворачивается по ходу движения",following){repository.setFollowing(!following)}
+                        SettingsToggle("Следовать за автомобилем","Карта поворачивается по ходу движения и оставляет больше места впереди",following){repository.setFollowing(!following)}
                         Control("Скачать карты",Modifier.fillMaxWidth()){sheet="maps"}
                         Control("Разрешить GPS",Modifier.fillMaxWidth()){permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))}
                         if(BuildConfig.DEMO_FEATURES)Control(if(state.demo&&state.active)"Остановить демо-поездку"else"Демо-поездка",Modifier.fillMaxWidth().testTag("navigation-demo-drive")) {
@@ -266,26 +271,36 @@ private var currentSurface:JelandMapView?=null
 @Composable fun CoMapsWidget(host:OfflineNavigationRepository,dark:Boolean,modifier:Modifier,framed:Boolean,onClick:()->Unit) {
     val state by host.comaps.state.collectAsStateWithLifecycle()
     val c=Jeland.colors
-    var bottomOverlay by remember {mutableIntStateOf(0)}
-    var alertOverlay by remember {mutableIntStateOf(0)}
+    val guidance=state.active&&!state.preview
+    var topOverlay by remember {mutableIntStateOf(0)}
+    var attributionHeight by remember {mutableIntStateOf(0)}
     val content:@Composable ()->Unit={
         Box(Modifier.fillMaxSize()) {
-            CoMapsSurface(host.comaps,dark,Modifier.fillMaxSize(),topOverlay=alertOverlay,bottomOverlay=bottomOverlay,guidance=state.active&&!state.preview)
-            Box(Modifier.matchParentSize().clickable(onClick=onClick))
-            Box(Modifier.align(Alignment.TopStart).fillMaxWidth().onSizeChanged {alertOverlay=it.height}) {
-                StrelkaRoadAlertCard(host.roadAlerts,Modifier.padding(8.dp),compact=true)
+            CoMapsSurface(host.comaps,dark,Modifier.fillMaxSize(),topOverlay=topOverlay,bottomOverlay=attributionHeight,guidance=guidance)
+            val mapLabel=localized("Открыть навигацию")
+            Box(Modifier.matchParentSize().clickable(onClickLabel=mapLabel,onClick=onClick))
+            Column(Modifier.align(Alignment.TopCenter).padding(horizontal=6.dp).onSizeChanged {topOverlay=it.height},
+                horizontalAlignment=Alignment.CenterHorizontally) {
+                if(guidance)Row(Modifier.padding(top=6.dp).widthIn(max=300.dp)
+                    .background(c.panel.copy(alpha=.94f),Jeland.control).clickable(onClick=onClick)
+                    .padding(horizontal=9.dp,vertical=5.dp).testTag("navigation-widget-maneuver"),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    NavigationManeuverSymbol(state,Modifier.size(24.dp))
+                    Text(distanceLabel(state.distanceToManeuver.toDouble()),color=c.accent,fontSize=Jeland.type.footnote,maxLines=1)
+                    Text(state.street.ifBlank {state.instruction.substringBefore(" · ")},Modifier.weight(1f,fill=false),
+                        color=c.text,fontSize=Jeland.type.footnote,maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+                if(!state.active)Row(Modifier.padding(top=6.dp).background(c.panel.copy(alpha=.9f),Jeland.control)
+                    .clickable(onClick=onClick).padding(horizontal=9.dp,vertical=5.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    Icon(JIcons.Search,null,Modifier.size(18.dp),tint=c.accent)
+                    Text("Куда поедем?",color=c.text,fontSize=Jeland.type.footnote,maxLines=1)
+                }
+                StrelkaRoadAlertCard(host.roadAlerts,Modifier.padding(top=4.dp),compact=true)
             }
             Text("© OpenStreetMap · CoMaps",color=c.muted,fontSize=Jeland.type.micro,
-                modifier=Modifier.align(Alignment.TopEnd).padding(top=with(LocalDensity.current){alertOverlay.toDp()}).background(c.panel.copy(alpha=.8f)).padding(4.dp))
-            Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().onSizeChanged {bottomOverlay=it.height}.background(c.panel.copy(alpha=.92f)).clickable(onClick=onClick).padding(14.dp),
-                horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
-                if(state.active)NavigationManeuverSymbol(state,Modifier.size(38.dp))
-                else Icon(JIcons.Navigation,null,Modifier.size(38.dp),tint=c.accent)
-                Column(Modifier.weight(1f)) {
-                    Text(if(state.active)distanceLabel(state.distanceToManeuver.toDouble())else"Куда поедем?",color=c.text,fontSize=Jeland.type.body,maxLines=1)
-                    Text(if(state.active)state.instruction else"Нажмите, чтобы выбрать адрес",color=c.muted,fontSize=Jeland.type.footnote,maxLines=1,overflow=TextOverflow.Ellipsis)
-                }
-            }
+                modifier=Modifier.align(Alignment.BottomEnd).onSizeChanged {attributionHeight=it.height}
+                    .background(c.panel.copy(alpha=.8f)).padding(4.dp),maxLines=1)
         }
     }
     if(framed)Panel(modifier){content()}else Box(modifier){content()}

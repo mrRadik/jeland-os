@@ -90,13 +90,13 @@ class NavigationJourneyTest {
         assertNull(session.stop())
         assertEquals(NavigationJourneyEvent.STARTED,session.built(1,true))
     }
-    @Test fun overlaySpaceIsExcludedAndVehicleStaysCenteredOnDifferentScreens() {
+    @Test fun overlaySpaceIsExcludedAndVehicleStaysBelowCenterOnDifferentScreens() {
         for((width,height) in listOf(1080 to 1920,1920 to 1080,800 to 320)) {
-            val viewport=coMapsViewport(width,height,100,110,true)!!
+            val viewport=coMapsViewport(width,height,100,110,true,minimumFollowOffset=40)!!
             assertTrue(viewport.top>=100.coerceAtMost(height/3))
             assertTrue(viewport.bottom<=height-110.coerceAtMost(height/3))
             val anchor=viewport.bottom-viewport.followOffset
-            assertEquals((viewport.top+viewport.bottom)/2.0,anchor.toDouble(),.5)
+            assertEquals(viewport.bottom-40,anchor)
         }
         assertNull(coMapsViewport(0,0,0,0,true))
         val cramped=coMapsViewport(300,300,10000,10000,true)!!

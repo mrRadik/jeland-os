@@ -16,6 +16,17 @@ class AssistantAvatarPolicyTest {
         for(status in listOf(1000,1001,1002)){policy.asr(status);assertTrue(policy.shouldShow(true,true))}
         policy.asr(1003);assertFalse(policy.shouldShow(true,true))
     }
+    @Test fun settingsSuppressTheAvatarAndLeavingRevealsAnOngoingResponse() {
+        val policy=AssistantAvatarPolicy()
+        policy.asr(1001)
+        assertFalse(policy.shouldShow(true,true,settingsOpen=true))
+        assertFalse(policy.shouldShow(true,false,settingsOpen=true))
+        policy.tts("ttsPlayBegin",0)
+        policy.asr(1003)
+        assertFalse(policy.shouldShow(true,true,settingsOpen=true))
+        assertTrue(policy.shouldShow(true,true,settingsOpen=false))
+        assertTrue(policy.shouldShow(false,true,settingsOpen=true))
+    }
     @Test fun spokenResponseStaysVisibleAfterAsrBecomesInactive() {
         val policy=AssistantAvatarPolicy();policy.asr(1000);policy.tts("ttsPlayBegin",0);policy.asr(1003)
         assertTrue(policy.shouldShow(true,true))

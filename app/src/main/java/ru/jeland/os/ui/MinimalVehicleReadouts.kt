@@ -32,32 +32,59 @@ import java.util.Locale
 
 /** Alternative presentation only; original fuel/battery components supply the values. */
 @Composable internal fun VehicleSideGauge(title:String,icon:AppIcon,value:String,fraction:Float?,detail:String,
-    tint:Color,modifier:Modifier=Modifier,valueTag:String?=null,onClick:()->Unit) {
+    tint:Color,modifier:Modifier=Modifier,valueTag:String?=null,onClick:()->Unit,stretchScaleTag:String?=null) {
     val c=Jeland.colors
     val level=fraction?.takeIf {it.isFinite()}?.coerceIn(0f,1f)
-    Column(modifier.width(84.dp).clickable(role=Role.Button,onClick=onClick).padding(vertical=8.dp),
+    val valueModifier=if(valueTag!=null)Modifier.testTag(valueTag)else Modifier
+    val clickable=modifier.clickable(role=Role.Button,onClick=onClick)
+    if(stretchScaleTag!=null) {
+        BoxWithConstraints(clickable) {
+            val scale=(minOf(maxWidth,maxHeight)/145.dp).coerceIn(.55f,1.8f)
+            Column(Modifier.fillMaxSize().padding(8.dp*scale),horizontalAlignment=Alignment.CenterHorizontally,
+                verticalArrangement=Arrangement.spacedBy(3.dp*scale)) {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp*scale)) {
+                    Icon(icon,null,Modifier.size(22.dp*scale),tint=tint)
+                    Text(title,color=c.muted,fontSize=Jeland.type.footnote*scale,maxLines=1)
+                }
+                Text(value,valueModifier,color=c.text,fontSize=Jeland.type.clockSmall*scale,maxLines=1)
+                VehicleGaugeScale(level,tint,Modifier.weight(1f).fillMaxWidth(.65f).testTag(stretchScaleTag),stretch=true)
+                Text(detail.replace('\n',' '),color=c.muted,fontSize=Jeland.type.footnote*scale,
+                    textAlign=TextAlign.Center,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+        }
+        return
+    }
+    Column(clickable.width(84.dp).padding(vertical=8.dp),
         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(9.dp)) {
         Icon(icon,null,Modifier.size(24.dp),tint=tint)
         Text(title,color=c.muted,fontSize=Jeland.type.footnote,maxLines=1)
         Text(value,color=c.text,fontSize=Jeland.type.clockSmall,maxLines=1,
-            modifier=if(valueTag!=null)Modifier.testTag(valueTag)else Modifier)
-        Canvas(Modifier.size(42.dp,230.dp)) {
-            val top=5.dp.toPx();val bottom=size.height-top;val length=bottom-top
-            val x=size.width*.35f
-            drawLine(c.outline.copy(alpha=.35f),Offset(x,top),Offset(x,bottom),3.dp.toPx(),StrokeCap.Round)
-            level?.let {progress->
-                val end=bottom-length*progress
-                drawLine(Brush.verticalGradient(listOf(tint,tint.copy(alpha=.35f))),Offset(x,end),Offset(x,bottom),3.dp.toPx(),StrokeCap.Round)
-                drawCircle(tint.copy(alpha=.15f),6.dp.toPx(),Offset(x,end));drawCircle(tint,2.6.dp.toPx(),Offset(x,end))
-            }
-            repeat(21) {i->
-                val y=bottom-length*i/20f
-                val lit=level!=null&&i/20f<=level
-                val start=x+8.dp.toPx();val width=if(i%5==0)12.dp.toPx()else 6.dp.toPx()
-                drawLine(if(lit)tint.copy(alpha=.8f)else c.outline.copy(alpha=.5f),Offset(start,y),Offset(start+width,y),1.dp.toPx(),StrokeCap.Round)
-            }
-        }
+            modifier=valueModifier)
+        VehicleGaugeScale(level,tint,Modifier.size(42.dp,230.dp))
         Text(detail,color=c.muted,fontSize=Jeland.type.footnote,textAlign=TextAlign.Center,maxLines=2)
+    }
+}
+
+@Composable private fun VehicleGaugeScale(level:Float?,tint:Color,modifier:Modifier,stretch:Boolean=false) {
+    val c=Jeland.colors
+    Canvas(modifier) {
+        val top=minOf(5.dp.toPx(),size.height*.25f);val bottom=size.height-top;val length=bottom-top
+        val x=size.width*.35f
+        val tickScale=if(stretch)size.width/42.dp.toPx() else 1f
+        drawLine(c.outline.copy(alpha=.35f),Offset(x,top),Offset(x,bottom),3.dp.toPx(),StrokeCap.Round)
+        level?.let {progress->
+            val end=bottom-length*progress
+            drawLine(Brush.verticalGradient(listOf(tint,tint.copy(alpha=.35f))),Offset(x,end),Offset(x,bottom),3.dp.toPx(),StrokeCap.Round)
+            drawCircle(tint.copy(alpha=.15f),6.dp.toPx(),Offset(x,end));drawCircle(tint,2.6.dp.toPx(),Offset(x,end))
+        }
+        val steps=if(stretch&&length<64.dp.toPx())5 else 20
+        for(i in 0..steps) {
+            val ratio=i.toFloat()/steps
+            val y=bottom-length*ratio
+            val lit=level!=null&&ratio<=level
+            val start=x+8.dp.toPx()*tickScale;val width=(if(i%(steps/5)==0)12.dp.toPx()else 6.dp.toPx())*tickScale
+            drawLine(if(lit)tint.copy(alpha=.8f)else c.outline.copy(alpha=.5f),Offset(start,y),Offset(start+width,y),1.dp.toPx(),StrokeCap.Round)
+        }
     }
 }
 

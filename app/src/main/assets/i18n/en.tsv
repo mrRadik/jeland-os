@@ -1096,3 +1096,88 @@ Android разрешает доступ ко всем уведомлениям. 
 Стабильный канал обновлений	Stable update channel
 Бета-версия	Beta version
 Диагностическая сборка	Diagnostic build
+Система	System
+Оформление приборной панели	Instrument cluster appearance
+Оформление ГУ	Head unit appearance
+Палитра приборной панели	Instrument cluster palette
+Палитра ГУ	Head unit palette
+Цвет можно выбрать для оформления Jeland OS.	Color is available with a Jeland OS cluster design.
+Синхронизировать палитры	Sync palettes
+ГУ использует цвет приборной панели	Use the instrument cluster color on the head unit
+Цвет по умолчанию	Default color
+Цвет головного устройства	Head unit color
+Значки приборной панели	Instrument cluster icons
+Закрыть справочник	Close icon guide
+Показания и информационное сообщение	Readouts and an information message
+Критическое предупреждение	Critical warning
+Навигация и дорожное уведомление	Navigation and road alert
+Карта поворачивается по ходу движения и оставляет больше места впереди	The map rotates with your heading and shows more of the road ahead
+Открыть навигацию	Open navigation
+Освещение и сигналы	Lighting and signals
+Указатели левого и правого поворота. При аварийной сигнализации мигают оба.	Left and right turn signals. Both flash when the hazard lights are on.
+Включены габаритные огни.	Position lights are on.
+Ближний свет. Красный значок предупреждает о неполадке.	Low beam. Red indicates a fault.
+Включён ближний свет.	Low beams are on.
+Включён дальний свет.	High beams are on.
+Автоматический дальний свет (HMA). Серый, белый и жёлтый обозначают разные состояния системы.	High beam assist (HMA). Grey, white and yellow indicate different system states.
+Включены передние противотуманные фары.	Front fog lamps are on.
+Включены задние противотуманные фонари.	Rear fog lamps are on.
+Включены дневные ходовые огни.	Daytime running lights are on.
+Неисправность наружного освещения.	Exterior lighting fault.
+Подключён прицеп.	A trailer is connected.
+Безопасность и тормоза	Safety and brakes
+Ремни безопасности. Красный — ремень не пристёгнут, зелёный — пристёгнут, серый — нет активного предупреждения для места.	Seat belts. Red means unfastened, green means fastened, and grey means there is no active warning for that seat.
+Показаны открытые двери, капот или багажник.	Shows open doors, the hood or the tailgate.
+Стояночный тормоз (EPB). Красный — тормоз включён, жёлтый — неисправность.	Electronic parking brake (EPB). Red means applied and yellow indicates a fault.
+Auto Hold. Белый — готовность, зелёный — удержание автомобиля, жёлтый — неисправность.	Auto Hold. White means ready, green means the vehicle is held, and yellow indicates a fault.
+Предупреждение тормозной системы или низкого уровня тормозной жидкости.	Brake system warning or low brake fluid.
+Неисправность антиблокировочной системы (ABS).	Anti-lock braking system (ABS) fault.
+Система стабилизации (ESP). Мигание — вмешательство, постоянный сигнал — предупреждение системы, OFF — система отключена.	Electronic stability control (ESP). Flashing means the system is intervening, a steady light indicates a warning, and OFF means disabled.
+Неисправность системы подушек безопасности (SRS).	Airbag system (SRS) fault.
+Предупреждение системы контроля давления в шинах (TPMS).	Tire pressure monitoring system (TPMS) warning.
+Электронная блокировка рулевой колонки. Цвет показывает состояние или предупреждение.	Electronic steering column lock. The color indicates a state or warning.
+Предупреждение электроусилителя рулевого управления (EPS).	Electric power steering (EPS) warning.
+Возможен гололёд.	Possible icy roads.
+Двигатель и обслуживание	Engine and service
+Неисправность электронного управления двигателем (EPC).	Electronic power control (EPC) fault.
+Check Engine. Предупреждение системы управления двигателем или контроля выбросов.	Check Engine. An engine management or emissions warning.
+Проблема с зарядкой аккумулятора 12 В.	12 V battery charging system warning.
+Температура охлаждающей жидкости. Синий — двигатель холодный, нейтральный — нормальный режим, красный — перегрев.	Coolant temperature. Blue means the engine is cold, a neutral icon means normal operation, and red means overheating.
+Низкое давление моторного масла.	Low engine oil pressure.
+Уровень топлива. Жёлтый показывает низкий остаток.	Fuel level. Yellow indicates low fuel.
+Предупреждение о неисправности коробки передач.	Transmission fault warning.
+Предупреждение о температуре коробки передач.	Transmission temperature warning.
+Режимы движения. Эко, Стандарт, Спорт, Снег, Грязь, Песок, Бездорожье и Эко+.	Drive modes. Eco, Standard, Sport, Snow, Mud, Sand, Off-road and Eco+.
+Предупреждение системы полного привода (AWD).	All-wheel drive (AWD) warning.
+Автоматический старт-стоп. Зелёный показывает рабочее состояние, жёлтый предупреждает о недоступности или неисправности.	Automatic start-stop. Green indicates operation and yellow indicates that the system is unavailable or has a fault.
+Автоматический старт-стоп в режиме ожидания.	Automatic start-stop is on standby.
+Сажевый фильтр бензинового двигателя (GPF). Зелёный — очистка, жёлтый — предупреждение.	Gasoline particulate filter (GPF). Green means cleaning and yellow indicates a warning.
+Низкий уровень жидкости омывателя.	Low windshield washer fluid.
+Напоминание о техническом обслуживании.	Scheduled service reminder.
+Общее предупреждение. Уточнение выводится текстом на приборной панели.	General warning. The instrument cluster displays the details in text.
+Помощники водителя	Driver assistance
+Круиз-контроль и ограничитель скорости. Рядом может отображаться заданная скорость.	Cruise control and speed limiter. The set speed may appear next to the icon.
+Адаптивный круиз-контроль (ACC). Варианты показывают готовность, активную работу, обнаружение автомобиля впереди и предупреждение системы.	Adaptive cruise control (ACC). The variants show readiness, active operation, a vehicle ahead, and system warnings.
+Система контроля ограничения скорости. Отображает состояние системы, её отключение или неисправность.	Speed limit monitoring. Indicates the system state, whether it is disabled, or a fault.
+Интеллектуальный помощник скорости (ISA). Значки звукового предупреждения.	Intelligent speed assistance (ISA) audible warning indicators.
+Помощник спуска (HDC). Зелёный — работа, жёлтый — предупреждение системы.	Hill descent control (HDC). Green means active and yellow indicates a system warning.
+Контроль слепых зон (BSD). Цвет отражает состояние или предупреждение системы.	Blind spot detection (BSD). The color indicates a state or system warning.
+Предупреждение о выходе из полосы (LDW). Значки показывают готовность, активность, предупреждение или отключение.	Lane departure warning (LDW). Indicates ready, active, warning or disabled.
+Удержание в полосе. Значки показывают готовность, активность, предупреждение, вмешательство или отключение.	Lane keeping. Indicates ready, active, warning, intervening or disabled.
+Автоматическое экстренное торможение (AEB). Красный — вмешательство, жёлтый — предупреждение системы.	Automatic emergency braking (AEB). Red shows intervention and yellow indicates a system warning.
+Предупреждение системы контроля фронтального столкновения (FCW).	Forward collision warning (FCW) system warning.
+Помощник движения в пробке (TJA). Цвет показывает готовность, активность или предупреждение.	Traffic jam assist (TJA). The color indicates readiness, activity or a warning.
+Интеллектуальный помощник движения. Серый — ожидание, зелёный — активен, жёлтый — предупреждение.	Intelligent driving assist. Grey means standby, green means active, and yellow indicates a warning.
+Система наблюдения за водителем (DMS). Цвет показывает состояние системы, значок с восклицательным знаком — неисправность.	Driver monitoring system (DMS). The color shows the system state, and an exclamation mark indicates a fault.
+Напоминание об усталости водителя.	Driver fatigue reminder.
+Направление следующего манёвра по маршруту.	Direction of the next route maneuver.
+Гибридные комплектации	Hybrid models
+Состояние и предупреждения тяговой батареи.	Traction battery state and warnings.
+Гибридная система готова к движению (READY).	The hybrid system is ready to drive (READY).
+Электрический и гибридный режимы движения.	Electric and hybrid driving modes.
+Дополнительный индикатор гибридной установки. Точное состояние зависит от комплектации.	Additional hybrid system indicator. The exact state depends on the model.
+Предупреждение системы звукового оповещения пешеходов (AVAS).	Acoustic vehicle alerting system (AVAS) warning.
+Предупреждение высоковольтной системы.	High-voltage system warning.
+Состояние процесса зарядки тяговой батареи.	Traction battery charging state.
+Неисправность силовой установки.	Powertrain failure.
+Состояние системы электрического привода (EDS). Цвет показывает состояние или предупреждение.	Electric drive system (EDS). The color indicates a state or warning.

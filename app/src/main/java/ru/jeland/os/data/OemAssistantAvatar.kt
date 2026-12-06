@@ -25,9 +25,17 @@ class OemAssistantAvatar(context:Context,private val report:(String)->Unit) {
     private var policy=AssistantAvatarPolicy()
     private var lastVisible:Boolean?=null
     private var hidden=false
+    private var settingsOpen=false
+
+    fun setSettingsOpen(open:Boolean) {
+        if(settingsOpen==open)return
+        settingsOpen=open
+        updateVisibility()
+    }
     fun start() {
         if(foreground)return
         foreground=true;policy=AssistantAvatarPolicy();lastVisible=null
+        if(settingsOpen)updateVisibility()
         val token=++generation
         val notify=object:IVDBusNotify.Stub() {
             override fun onVDBusNotify(event:VDEvent?) {
@@ -74,9 +82,9 @@ class OemAssistantAvatar(context:Context,private val report:(String)->Unit) {
         }catch(error:Exception){connection=null;report("AVATAR VR_DENIED ${error.javaClass.simpleName}; no hide request")}
     }
     private fun updateVisibility() {
-        val visible=policy.shouldShow(foreground,subscribed)
+        val visible=policy.shouldShow(foreground,subscribed,settingsOpen)
         // If binding failed before we ever hid anything, do not touch another application's avatar.
-        if((!subscribed&&!hidden)||lastVisible==visible)return
+        if((!subscribed&&!hidden&&!(foreground&&settingsOpen))||lastVisible==visible)return
         val intent=avatarVisibilityIntent(context.packageName,visible)
         try {
             context.startForegroundService(intent)

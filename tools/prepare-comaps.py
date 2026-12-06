@@ -238,6 +238,10 @@ def prepare(output: Path):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(content)
             count += 1
+    # Use CoMaps' default textured position mesh so rotation, map projection and
+    # route matching remain owned by the renderer. The texture is a crop of vehicle_top.png.
+    for name in ("arrow.obj", "arrow_shadow.obj", "arrow-texture.png"):
+        (output / "assets/symbols/default" / name).write_bytes((ROOT / "tools/comaps-assets" / name).read_bytes())
     countries = json.loads((output / "assets/countries.txt").read_text(encoding="utf-8"))
     # Same overview maps as the upstream full distribution. Regions remain
     # user-downloadable; the initial world/Russia overview works without a network.

@@ -22,5 +22,6 @@ class AssistantAvatarPolicy {
             else->uncertainTts=true
         }
     }
-    fun shouldShow(foreground:Boolean,subscribed:Boolean)=!foreground||!subscribed||asrActive||speaking||uncertainAsr||uncertainTts
+    fun shouldShow(foreground:Boolean,subscribed:Boolean,settingsOpen:Boolean=false)=
+        !foreground||!settingsOpen&&(!subscribed||asrActive||speaking||uncertainAsr||uncertainTts)
 }

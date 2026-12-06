@@ -2,7 +2,9 @@ package ru.jeland.os.navigation.comaps
 
 import kotlin.math.roundToInt
 
-internal data class CoMapsViewport(val top:Int,val right:Int,val bottom:Int,val followOffset:Int)
+internal data class CoMapsViewport(val top:Int,val right:Int,val bottom:Int,val followOffset:Int) {
+    val cameraTop:Int get()=if(followOffset>0)maxOf(top,bottom-2*followOffset)else top
+}
 
 internal data class CoMapsFrameCrop(val left:Int,val top:Int,val width:Int,val height:Int)
 
@@ -21,8 +23,8 @@ internal fun coMapsMirrorCrop(width:Int,height:Int,targetWidth:Int,targetHeight:
     return CoMapsFrameCrop((visibleWidth-cropWidth)/2,cropTop,cropWidth,cropHeight)
 }
 
-/** Reserve actual overlay bounds and center tracking in the remaining map. */
-internal fun coMapsViewport(width:Int,height:Int,topOverlay:Int,bottomOverlay:Int,guidance:Boolean):CoMapsViewport? {
+/** Keep the car near the bottom, with room for its marker even in short map widgets. */
+internal fun coMapsViewport(width:Int,height:Int,topOverlay:Int,bottomOverlay:Int,following:Boolean,minimumFollowOffset:Int=0):CoMapsViewport? {
     if(width<=0||height<=0)return null
     var top=topOverlay.coerceIn(0,height)
     var coveredBottom=bottomOverlay.coerceIn(0,height)
@@ -32,5 +34,9 @@ internal fun coMapsViewport(width:Int,height:Int,topOverlay:Int,bottomOverlay:In
         top=(top*factor).toInt();coveredBottom=(coveredBottom*factor).toInt()
     }
     val bottom=height-coveredBottom
-    return CoMapsViewport(top,width,bottom,if(guidance)(bottom-top)/2 else 0)
+    val visibleHeight=bottom-top
+    val markerClearance=minimumFollowOffset.coerceIn(1,(visibleHeight/2).coerceAtLeast(1))
+    val targetY=(height*.95).roundToInt()
+    val offset=if(following)maxOf(bottom-targetY,markerClearance)else 0
+    return CoMapsViewport(top,width,bottom,offset)
 }

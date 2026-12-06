@@ -7,12 +7,16 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.jeland.os.core.DashboardStyle
+import ru.jeland.os.core.ClusterAccent
 
 /** Shared day/night base surfaces. Hero copy uses the theme's primary text color. */
 object ThemeBases {
@@ -51,8 +55,22 @@ private val MinimalLight=JelandColors(
     outline=Color(0xFF93A49F),text=Color(0xFF0A2538),muted=Color(0xFF3E5565),accent=Color(0xFF005B6D),
     deep=Color(0xFF427B91),warm=Color(0xFF85561F),success=Color(0xFF28775F),scrim=Color(0x77102E46),
     unknown=Color(0xFF65777C),critical=Color(0xFFB4333F))
-fun jelandPalette(dark:Boolean,style:DashboardStyle=DashboardStyle.CLASSIC):JelandColors=
-    if(style!=DashboardStyle.CLASSIC)if(dark)MinimalDark else MinimalLight else if(dark)Dark else Light
+fun jelandPalette(dark:Boolean,style:DashboardStyle=DashboardStyle.CLASSIC,accent:ClusterAccent?=null):JelandColors {
+    val base=if(style!=DashboardStyle.CLASSIC)if(dark)MinimalDark else MinimalLight else if(dark)Dark else Light
+    if(accent==null)return base
+    val color=Color(if(dark)accent.darkArgb else accent.lightArgb)
+    val contrastTarget=if(dark)Color.White else Color.Black
+    fun tint(surface:Color,amount:Float)=color.copy(alpha=amount).compositeOver(surface)
+    fun contrast(foreground:Color,surface:Color):Float {
+        val a=foreground.luminance()+.05f;val b=surface.luminance()+.05f
+        return maxOf(a,b)/minOf(a,b)
+    }
+    val raised=tint(base.raised,.08f)
+    var readable=color
+    while(contrast(readable,raised)<4.5f)readable=lerp(readable,contrastTarget,.15f)
+    return base.copy(rail=tint(base.rail,.08f),panel=tint(base.panel,.06f),raised=raised,
+        outline=tint(base.outline,.22f),accent=readable,deep=tint(base.deep,.55f))
+}
 val LocalJelandColors = staticCompositionLocalOf { Dark }
 val LocalDashboardStyle=staticCompositionLocalOf {DashboardStyle.CLASSIC}
 object Jeland {
@@ -73,8 +91,8 @@ object Jeland {
     val body = TextStyle(fontFamily=FontFamily.SansSerif,fontSize=TypeScale.body)
     val caption = TextStyle(fontFamily=FontFamily.SansSerif,fontSize=TypeScale.caption)
 }
-@Composable fun JelandTheme(dark: Boolean,style:DashboardStyle=DashboardStyle.CLASSIC, content: @Composable () -> Unit) {
-    val c = jelandPalette(dark,style)
+@Composable fun JelandTheme(dark: Boolean,style:DashboardStyle=DashboardStyle.CLASSIC,accent:ClusterAccent?=null,content: @Composable () -> Unit) {
+    val c = remember(dark,style,accent){jelandPalette(dark,style,accent)}
     val scheme = if(dark) darkColorScheme(primary=c.accent,background=c.background,surface=c.panel,onSurface=c.text,onBackground=c.text)
         else lightColorScheme(primary=c.accent,background=c.background,surface=c.panel,onSurface=c.text,onBackground=c.text)
     val typography=Typography(

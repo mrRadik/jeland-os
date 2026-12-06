@@ -5,6 +5,21 @@ import org.junit.Test
 import ru.jeland.os.navigation.comaps.*
 
 class CoMapsMirrorCropTest {
+    @Test fun trackingMovesTheCameraAnchorLowerWithoutChangingOverlayBounds() {
+        val viewport=coMapsViewport(1000,800,100,0,following=true,minimumFollowOffset=34)!!
+        assertEquals(100,viewport.top)
+        assertEquals(800,viewport.bottom)
+        assertEquals(760,viewport.bottom-viewport.followOffset)
+        assertEquals(760,(viewport.cameraTop+viewport.bottom)/2)
+        val browsing=coMapsViewport(1000,800,100,50,following=false)!!
+        assertEquals(browsing.top,browsing.cameraTop)
+        assertEquals(0,browsing.followOffset)
+    }
+    @Test fun smallMapHasRoomForTheCarAboveTheBottomOverlay() {
+        val viewport=coMapsViewport(400,220,40,20,following=true,minimumFollowOffset=44)!!
+        assertEquals(44,viewport.followOffset)
+        assertEquals(156,(viewport.cameraTop+viewport.bottom)/2)
+    }
     @Test fun portraitSourceKeepsLowerVehicleAreaAndExcludesOverlayBands() {
         val crop=coMapsMirrorCrop(1000,1000,560,330,CoMapsViewport(200,1000,850,65))!!
         assertEquals(1000,crop.width)

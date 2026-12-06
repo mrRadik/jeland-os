@@ -31,6 +31,7 @@ class FreeDashboardInstrumentation {
             ui.runOnIdle {app.firstRun.finish();app.preferences.change(original.copy(style=DashboardStyle.MINIMAL,freeLayout=FreeDashboardLayout.default()))}
             android.util.Log.i("FreeDashboardTest","Open settings")
             ui.onNodeWithTag("nav-settings").performClick()
+            ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
             android.util.Log.i("FreeDashboardTest","Choose free appearance")
             ui.onNodeWithTag("style-free").performScrollTo().performClick()
             assertEquals(DashboardStyle.FREE,app.preferences.state.value.style)

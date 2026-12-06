@@ -26,6 +26,8 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
   private Rect appliedViewport;
   private int followOffset;
   private int appliedOffset = -1;
+  private int bottomWidgetsOffset;
+  private int appliedBottomWidgetsOffset = -1;
   public JelandMapView(Context context, LocationHelper location, MapRenderingListener listener,
                        Consumer<Boolean> frameListener) {
     super(context);
@@ -44,19 +46,26 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
     presentedFrame = presented;
     frameListener.accept(presented);
   }
-  public void setViewport(int top, int right, int bottom, int offset) {
+  public int minimumFollowOffset() {
+    // CoMaps adds the marker's maximum extent to its routing offset.
+    float visualScale = Math.max(1.35f, getResources().getDisplayMetrics().densityDpi / 160f);
+    return Math.round(31.68f * visualScale);
+  }
+  public void setViewport(int top, int right, int bottom, int offset, boolean routing, int widgetsOffset) {
     viewport = new Rect(0, top, right, bottom);
-    followOffset = offset;
+    followOffset = routing ? Math.max(0, offset - minimumFollowOffset()) : -1;
+    bottomWidgetsOffset = widgetsOffset;
     applyViewport();
   }
   private void applyViewport() {
     if (surface == null || viewport == null || !Map.isEngineCreated()) return;
-    if (viewport.equals(appliedViewport) && followOffset == appliedOffset) return;
-    Framework.nativeSetVisibleRect(viewport.left, viewport.top, viewport.right, viewport.bottom);
+    if (viewport.equals(appliedViewport) && followOffset == appliedOffset && bottomWidgetsOffset == appliedBottomWidgetsOffset) return;
     map.updateMyPositionRoutingOffset(followOffset);
-    map.updateBottomWidgetsOffset(getContext(), 0, Math.max(0, getHeight() - viewport.bottom));
+    Framework.nativeSetVisibleRect(viewport.left, viewport.top, viewport.right, viewport.bottom);
+    map.updateBottomWidgetsOffset(getContext(), 0, Math.min(getHeight(), bottomWidgetsOffset));
     appliedViewport = new Rect(viewport);
     appliedOffset = followOffset;
+    appliedBottomWidgetsOffset = bottomWidgetsOffset;
   }
   @Override public void onSurfaceTextureAvailable(@NonNull SurfaceTexture texture, int width, int height) {
     if (rendererReleased) return;

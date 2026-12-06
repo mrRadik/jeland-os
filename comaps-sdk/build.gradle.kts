@@ -9,6 +9,7 @@ val prepareCoMaps by tasks.registering(Exec::class) {
     workingDir(rootProject.projectDir)
     commandLine("python", "tools/prepare-comaps.py", "--output", prepared.get().asFile.absolutePath)
     inputs.file(rootProject.file("tools/prepare-comaps.py"))
+    inputs.dir(rootProject.file("tools/comaps-assets"))
     inputs.dir(upstream)
     inputs.dir(rootProject.file("third_party/comaps/android/app/src/main/res"))
     inputs.property("sourceCommit", providers.exec {

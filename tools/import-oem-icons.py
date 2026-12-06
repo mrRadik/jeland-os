@@ -92,6 +92,7 @@ for level in range(1, 5):
     ICONS[f"Wifi{level}"] = ("systemui", f"mipmap/icon_wifi{level}_dark")
 ICONS["WifiOff"] = ("systemui", "mipmap/icon_wifi_abnormal_dark")
 ALIASES = {"Air": "Fan", "Favorite": "Star", "AirlineSeatReclineNormal": "SeatHeating", "Wifi": "Wifi4"}
+CUSTOM_VECTORS = {"Bluetooth": "ic_bluetooth", "Thermometer": "ic_thermometer"}
 # These original multicolour symbols need their internal contrast, including +/- backplates.
 COLOUR = {"Add", "Remove", "Cloud", "Door", "Hood", "Trunk", "Warning", "Hazard"}
 ANDROID = "http://schemas.android.com/apk/res/android"
@@ -178,7 +179,10 @@ def main():
         output.write_bytes(data)
         crop = f", source=IconSource({','.join(map(str, bounds))})" if bounds else ""
         colour = ", preserveColors=true" if name in COLOUR else ""
-        lines.append(f"    val {name}=AppIcon(R.drawable.{filename}{crop}{colour})")
+        if name in CUSTOM_VECTORS:
+            lines.append(f"    val {name}=AppIcon(R.drawable.{CUSTOM_VECTORS[name]})")
+        else:
+            lines.append(f"    val {name}=AppIcon(R.drawable.{filename}{crop}{colour})")
         provenance["icons"][name] = {"source": source, "resource": resource, "archive_path": archive_path, "configuration": config,
             "original_sha256": original_digest, "file": str(output.relative_to(ROOT)).replace("\\", "/"),
             "sha256": hashlib.sha256(data).hexdigest(), "bytes_unchanged": paths is None, "source_bounds": bounds}
@@ -195,6 +199,10 @@ def main():
     provenance["custom_icons"] = {"Shade": {"source": "imagegen-built-in", "file": custom_file,
         "sha256": hashlib.sha256(custom_data).hexdigest(), "source_bounds": custom_bounds,
         "generation_metadata": "icons/custom/panoramic-shade.json"}}
+    for name, resource in CUSTOM_VECTORS.items():
+        custom_file = f"app/src/main/res/drawable/{resource}.xml"
+        provenance["custom_icons"][name] = {"source": "Jeland OS vector", "file": custom_file,
+            "sha256": hashlib.sha256((ROOT / custom_file).read_bytes()).hexdigest()}
     for name, target in ALIASES.items():
         lines.append(f"    val {name}={target}")
     lines += ["}", ""]
@@ -202,7 +210,7 @@ def main():
     manifest = ROOT / "app/src/main/assets/icons/oem/provenance.json"
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(json.dumps(provenance, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"Imported {len(ICONS)} original OEM resources, one custom shade icon and {len(ALIASES)} aliases")
+    print(f"Imported {len(ICONS)} original OEM resources, {len(provenance['custom_icons'])} replacements and {len(ALIASES)} aliases")
 
 
 if __name__ == "__main__":

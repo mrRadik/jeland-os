@@ -21,12 +21,13 @@ import java.util.Locale
 
 private fun number(value:Double?,unit:String,digits:Int=1)=value?.let {String.format(ru.jeland.os.localization.AppLocale.current,"%.${digits}f %s",it,unit)}?:"Нет данных"
 
-@Composable fun BatteryIndicator(reading:BatteryReading,modifier:Modifier=Modifier,expanded:Boolean=false,wide:Boolean=false,gauge:Boolean=false,onClick:()->Unit) {
+@Composable fun BatteryIndicator(reading:BatteryReading,modifier:Modifier=Modifier,expanded:Boolean=false,wide:Boolean=false,gauge:Boolean=false,stretchGauge:Boolean=false,onClick:()->Unit) {
     val c=Jeland.colors
     if(gauge) {
         VehicleSideGauge("АКБ",JIcons.Battery,reading.voltage?.let {number(it,"В")}?:"— В",
             reading.chargePercent?.takeIf {it in 0..100}?.div(100f),reading.chargePercent?.takeIf {it in 0..100}?.let {"Заряд $it%"}?:"Бортовая сеть",
-            c.accent,modifier.testTag("battery-widget"),valueTag="battery-voltage",onClick=onClick)
+            c.accent,modifier.testTag("battery-widget"),valueTag="battery-voltage",onClick=onClick,
+            stretchScaleTag="battery-gauge-scale".takeIf {stretchGauge})
         return
     }
     if(wide) {
