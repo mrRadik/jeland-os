@@ -1,4 +1,6 @@
-﻿function Read-StrelkaApkInfo([string]$Path) {
+﻿Import-Module -Name (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
+
+function Read-JelandApkInfo([string]$Path) {
     $file=Get-Item -LiteralPath $Path
     if($file.PSIsContainer -or $file.Extension -ine '.apk'){throw 'Нужен обычный APK-файл.'}
     Add-Type -AssemblyName System.IO.Compression.FileSystem

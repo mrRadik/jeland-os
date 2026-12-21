@@ -4,7 +4,9 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.*
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Parcel
+import android.os.ParcelFileDescriptor
 import android.provider.Settings
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -24,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import ru.jeland.os.core.*
 import ru.jeland.os.data.*
+import ru.jeland.os.navigation.findJePlayMapService
 import ru.jeland.os.ui.*
 import ru.jeland.os.ui.theme.*
 import kotlinx.coroutines.flow.*
@@ -105,6 +108,99 @@ class ConnectivityInstrumentation {
             assertEquals(end,p.dataPosition())
             assertThrows(UnsupportedOperationException::class.java){state.writeToParcel(p,0)}
         } finally {p.recycle()}
+    }
+    @Test fun phoneConnectionOpensStockDeviceManagementOrSystemBluetooth() {
+        val native=NativeApps.phoneConnectionIntent()
+        assertEquals(ComponentName("com.desaysv.setting","com.desaysv.setting.ui.activity.SettingActivity"),native.component)
+        assertEquals("com.desaysv.setting.ACTION_LINK_DEVICE_SETTING",native.action)
+        val action=if(container().nativeApps.settingsAvailable)native.action!! else Settings.ACTION_BLUETOOTH_SETTINGS
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val monitor=instrumentation.addMonitor(IntentFilter(action),Instrumentation.ActivityResult(Activity.RESULT_OK,null),true)
+        try {
+            ui.onNodeWithTag("nav-settings").performClick()
+            ui.onNodeWithTag("settings-phone-connection").performScrollTo().performClick()
+            ui.waitUntil(5000){monitor.hits==1}
+        } finally {instrumentation.removeMonitor(monitor)}
+    }
+    @Test fun carPlayMapIsOptionalAndCoMapsOpensByDefault() {
+        val mapService = findJePlayMapService(ui.activity)
+        val arguments = InstrumentationRegistry.getArguments()
+        arguments.getString("expectedJePlayPackage")?.let { expected ->
+            assertEquals(expected, mapService?.packageName ?: "absent")
+        }
+        ui.onNodeWithTag("nav-navigation").performClick()
+        ui.onNodeWithTag("comaps-navigation-screen").assertIsDisplayed()
+        ui.onNodeWithTag("climate-bar").assertIsDisplayed()
+        val carPlay = ui.onNodeWithTag("navigation-mode-carplay")
+        if (mapService != null) {
+            carPlay.assertIsNotSelected().performClick()
+            ui.onNodeWithTag("carplay-navigation-screen").assertIsDisplayed()
+            ui.onNodeWithTag("climate-bar").assertIsDisplayed()
+            if (arguments.getString("checkCarPlayWaiting") == "true") {
+                val waiting = ui.onNodeWithTag("carplay-map-waiting")
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("carplay-map-waiting").fetchSemanticsNodes().isNotEmpty() }
+                waiting.assertIsDisplayed()
+                ui.onNodeWithTag("carplay-map-viewport").assertDoesNotExist()
+                ui.runOnIdle { container().vehicle.simulateOpening(VehicleOpening.FRONT_LEFT) }
+                ui.onNodeWithTag("vehicle-event-notice").assertIsDisplayed()
+                waiting.assertIsDisplayed()
+                ui.runOnIdle { container().vehicle.closeAllOpenings() }
+                ui.onNodeWithTag("vehicle-event-notice").assertDoesNotExist()
+                waiting.assertIsDisplayed()
+                ui.onNodeWithTag("carplay-map-viewport").assertDoesNotExist()
+            }
+            if (arguments.getString("checkCarPlayLiveOverlay") == "true") assertDoorWarningOverCarPlay()
+            ui.onNodeWithTag("navigation-mode-comaps").performClick()
+            ui.onNodeWithTag("comaps-navigation-screen").assertIsDisplayed()
+        } else {
+            carPlay.assertDoesNotExist()
+            ui.onNodeWithTag("navigation-mode-comaps").assertDoesNotExist()
+        }
+    }
+
+    private fun assertDoorWarningOverCarPlay() {
+        val viewport = ui.onNodeWithTag("carplay-map-viewport")
+        ui.waitUntil(5000) { ui.onAllNodesWithTag("carplay-map-viewport").fetchSemanticsNodes().isNotEmpty() }
+        val bounds = viewport.fetchSemanticsNode().boundsInRoot
+        val x = bounds.center.x.toInt()
+        val y = bounds.center.y.toInt()
+        val firstMapRow = bounds.top.toInt() + 4
+        val mapRows = firstMapRow until firstMapRow + 32
+        val criticalWarning = ui.onNodeWithTag("vehicle-motion-warning")
+        val fixtureColor = android.graphics.Color.rgb(176,0,176)
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Capture the composed display, including the native surface and popup window.
+        fun screenshot() = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("screencap -p"))
+            .use { BitmapFactory.decodeStream(it) }
+        var paintedRows = emptyList<Int>()
+        ui.waitUntil(5000) { screenshot()?.let { frame ->
+            try {
+                paintedRows = mapRows.filter { frame.getPixel(x,it)==fixtureColor }
+                paintedRows.isNotEmpty()&&frame.getPixel(x,y)==fixtureColor
+            } finally { frame.recycle() }
+        } == true }
+        try {
+            ui.runOnIdle {
+                VehicleOpening.entries.forEach(container().vehicle::simulateOpening)
+                container().vehicle.simulateMoving(true)
+            }
+            criticalWarning.assertIsDisplayed()
+            viewport.assertIsDisplayed()
+            val frame = requireNotNull(screenshot())
+            try {
+                assertEquals(fixtureColor,frame.getPixel(x,y))
+                assertTrue("The warning should be visible over the map",paintedRows.any {
+                    frame.getPixel(x,it)!=fixtureColor
+                })
+            } finally { frame.recycle() }
+        } finally {
+            ui.runOnIdle {
+                container().vehicle.closeAllOpenings()
+                container().vehicle.simulateMoving(false)
+            }
+        }
+        criticalWarning.assertDoesNotExist()
+        viewport.assertIsDisplayed()
     }
     @Test fun weatherModeSwitchRemovesDemoAndNeverLaunchesOrRequestsNetwork() {
         var launches=0

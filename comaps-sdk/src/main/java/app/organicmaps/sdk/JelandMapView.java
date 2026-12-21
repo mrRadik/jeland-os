@@ -28,12 +28,10 @@ public final class JelandMapView extends TextureView implements TextureView.Surf
   private int appliedOffset = -1;
   private int bottomWidgetsOffset;
   private int appliedBottomWidgetsOffset = -1;
-  public JelandMapView(Context context, LocationHelper location, MapRenderingListener listener,
-                       Consumer<Boolean> frameListener) {
+  public JelandMapView(Context context, LocationHelper location, Consumer<Boolean> frameListener) {
     super(context);
     this.frameListener = frameListener;
     map.setLocationHelper(location);
-    map.setMapRenderingListener(listener);
     map.onCreate(false);
     setSurfaceTextureListener(this);
     // Compose clips the external texture; keep premultiplied-alpha composition.

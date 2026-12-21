@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Popup as WindowPopup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -153,7 +155,7 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
                     enterTransition={EnterTransition.None},exitTransition={ExitTransition.None}) {
                     page("home"){HomeScreen(state,model,show,navigate)}
                     page("music"){MusicScreen(state,model)}
-                    page("navigation"){NavigationScreen(state,model,mapVisible=popup==null&&message==null&&!vehicleNotices.visible){navigate("settings")}}
+                    page("navigation"){NavigationScreen(state,model,mapVisible=popup==null)}
                     page("car"){VehicleScreen(state,model,show)}
                     page("trips"){TripsScreen(model.dependencies.trips,state.car.demo,model.dependencies::setTripAutoStart)}
                     page("apps"){AppsScreen(state,model)}
@@ -199,13 +201,24 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
                     }
                 }
             }
-            Column(Modifier.align(Alignment.TopCenter).padding(start=Jeland.railWidth+24.dp,end=24.dp,top=Jeland.headerHeight+14.dp),
-                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                VehicleEventNotifications(vehicleNotices,!state.car.demo)
-                LowFuelNotification(state.vehicle.fuel)
-                if(message!=null)Panel(Modifier.clickable {model.clearMessage()}.testTag("ui-message")) {
-                    Label(message!!,Modifier.padding(18.dp),small=true)
+            Box(Modifier.align(Alignment.TopCenter)
+                .padding(start=Jeland.railWidth+24.dp,end=24.dp,top=Jeland.headerHeight+14.dp).fillMaxWidth(),
+                contentAlignment=Alignment.TopCenter) {
+                val notices: @Composable () -> Unit = {
+                    Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        VehicleEventNotifications(vehicleNotices,!state.car.demo)
+                        LowFuelNotification(state.vehicle.fuel)
+                        if(message!=null)Panel(Modifier.clickable {model.clearMessage()}.testTag("ui-message")) {
+                            Label(message!!,Modifier.padding(18.dp),small=true)
+                        }
+                    }
                 }
+                // The embedded CarPlay SurfaceView sits above the activity window on Android 11.
+                if(route=="navigation")WindowPopup(
+                    alignment=Alignment.TopCenter,
+                    properties=PopupProperties(focusable=false,dismissOnBackPress=false,dismissOnClickOutside=false),
+                    content=notices
+                )else notices()
             }
         }
         ClimateBottomBar(state,model,show)

@@ -28,9 +28,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.jeland.os.core.*
 import ru.jeland.os.data.AppLanguage
+import ru.jeland.os.data.media.JePlayMediaSession
 import ru.jeland.os.navigation.NavigationMapSettings
 import ru.jeland.os.navigation.NavigationVoicePanel
 import ru.jeland.os.navigation.NavigationVoiceLicensePanel
+import ru.jeland.os.navigation.rememberJePlayMapService
 import ru.jeland.os.ui.cluster.ClusterDesignChoices
 import ru.jeland.os.ui.cluster.ClusterColorSettings
 import ru.jeland.os.ui.theme.Jeland
@@ -84,6 +86,11 @@ import ru.jeland.os.ui.theme.Jeland
             }.onFailure {permissionMessage="Разрешение можно выдать установщиком на компьютере"}},enabled=!installGranted,
                 colors=SwitchDefaults.colors(disabledCheckedThumbColor=Jeland.colors.accent,disabledCheckedTrackColor=Jeland.colors.deep,
                     uncheckedThumbColor=Jeland.colors.muted,uncheckedTrackColor=Jeland.colors.raised,uncheckedBorderColor=Jeland.colors.outline))
+        }
+        if(rememberJePlayMapService()!=null&&!remember(revision){JePlayMediaSession.hasAccess(context)}) {
+            Control("Разрешить доступ к музыке JePlay",Modifier.fillMaxWidth().testTag("permission-jeplay-music"),
+                onClick=model.dependencies.navigation.roadAlerts::openPermission)
+            Label("Доступ к уведомлениям Jeland OS нужен для показа трека и управления музыкой.",small=true,muted=true)
         }
         if(permissionMessage.isNotBlank())Label(permissionMessage,small=true,muted=true)
     }

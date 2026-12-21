@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
 /** Shell-side installer for Android 11. No root, property writes or vehicle API. */
 public final class InstallVariants {
     private static final int UNKNOWN_STATUS = -1000;
-    private static final String BUILD_ID = "jeland-api-variants-1.2";
+    private static final String BUILD_ID = "jeland-api-variants-1.3";
 
     public static void main(String[] args) {
         int result;
@@ -160,7 +160,9 @@ public final class InstallVariants {
             System.out.println("JELAND_RESULT=INSPECT_OK");
             return 0;
         }
-        if (args.length < 2) throw new IllegalArgumentException("Usage: <api|binder|confirm> <APK> [timeout seconds]");
+        if (args.length < 2 || args.length > 4) {
+            throw new IllegalArgumentException("Usage: <api|binder|confirm> <APK> [timeout seconds] [expected package]");
+        }
         String mode = args[0];
         if (!mode.equals("api") && !mode.equals("binder") && !mode.equals("confirm")) {
             throw new IllegalArgumentException("Unknown variant: " + mode);
@@ -171,6 +173,9 @@ public final class InstallVariants {
         if (!apk.isFile() || apk.length() < 4) throw new IllegalArgumentException("APK missing or empty");
         PackageInfo archive = packages.getPackageArchiveInfo(apk.getAbsolutePath(), 0);
         if (archive == null || archive.packageName == null) throw new IllegalArgumentException("Cannot read APK manifest");
+        if (args.length == 4 && !args[3].equals(archive.packageName)) {
+            throw new IllegalArgumentException("Expected " + args[3] + ", APK contains " + archive.packageName);
+        }
         System.out.println("JELAND_VARIANT=" + mode);
         System.out.println("JELAND_PACKAGE=" + archive.packageName);
         System.out.println("JELAND_EXPECTED_VERSION=" + archive.getLongVersionCode());

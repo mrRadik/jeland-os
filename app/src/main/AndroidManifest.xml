@@ -43,6 +43,8 @@
         <package android:name="com.desaysv.svmusicapp" />
         <package android:name="com.desaysv.svaudioapp" />
         <package android:name="com.desaysv.vehicle.carplayapp" />
+        <package android:name="ru.jeplay.app" />
+        <package android:name="ru.jeplay.app.jeland" />
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
     </queries>
     <application android:name=".JelandApplication" android:label="Jeland OS"

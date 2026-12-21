@@ -61,6 +61,9 @@ class MainViewModel(val dependencies: AppContainer) : ViewModel() {
     fun refreshApps() {viewModelScope.launch {dependencies.apps.refresh()}}
     fun launchApp(id:String) {dependencies.apps.launch(id)?.let {message.value=it}}
     fun openVehicleSettings() {if(!dependencies.nativeApps.openSettings())message.value="Штатные настройки недоступны."}
+    fun openPhoneConnection() {
+        if(!dependencies.nativeApps.openPhoneConnection())message.value="Настройки подключения телефона недоступны."
+    }
     fun setSystemStartup(enabled:Boolean) {
         dependencies.startup.setEnabled(enabled)
         if(enabled&&!startup.value.permissionGranted)openStartupPermission()

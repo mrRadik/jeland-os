@@ -7,20 +7,20 @@ $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'engine/StrelkaAccess.ps1')
 
 function Get-StrelkaApk([string]$Root,[string]$ApkPath) {
-    if($ApkPath){return (Read-StrelkaApkInfo $ApkPath)}
+    if($ApkPath){return (Read-JelandApkInfo $ApkPath)}
     $local=Join-Path $Root 'Strelka.apk'
-    if(Test-Path -LiteralPath $local){return (Read-StrelkaApkInfo $local)}
+    if(Test-Path -LiteralPath $local){return (Read-JelandApkInfo $local)}
     $folder=Join-Path $Root 'packages';[void](New-Item -ItemType Directory -Force -Path $folder)
     $download=Join-Path $folder ('strelka_'+[guid]::NewGuid().ToString('N')+'.apk')
     try {
         Write-Host 'Загрузка обычной Стрелки с официального сайта…'
         [Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         Invoke-WebRequest -UseBasicParsing -Uri 'https://www.ivolk.ru/getfile.php?fid=1' -OutFile $download -TimeoutSec 120
-        $info=Read-StrelkaApkInfo $download
+        $info=Read-JelandApkInfo $download
         if($info.Package -cne 'com.ivolk.StrelkaGPS'){throw 'Сайт вернул APK другого приложения.'}
         $cache=Join-Path $folder 'Strelka-official.apk'
         Move-Item -LiteralPath $download -Destination $cache -Force
-        return (Read-StrelkaApkInfo $cache)
+        return (Read-JelandApkInfo $cache)
     }finally {if(Test-Path -LiteralPath $download){Remove-Item -LiteralPath $download -Force}}
 }
 

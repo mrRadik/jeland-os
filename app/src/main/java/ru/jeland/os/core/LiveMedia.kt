@@ -1,6 +1,6 @@
 package ru.jeland.os.core
 
-enum class PhoneMusicSource(val title:String,val oemId:Int) { BLUETOOTH("Bluetooth",13), CARPLAY("CarPlay",18), USB0("USB",3), USB1("USB 2",4);
+enum class PhoneMusicSource(val title:String,val oemId:Int?) { BLUETOOTH("Bluetooth",13), CARPLAY("CarPlay",18), USB0("USB",3), USB1("USB 2",4), JEPLAY("CarPlay",null);
     companion object {fun parse(title:String)=entries.firstOrNull {it.title==title}; fun fromOem(id:Int)=entries.firstOrNull {it.oemId==id}}
 }
 data class PhoneMusicSample(val ready:Boolean=false,val track:Track?=null,val playback:Int=-1,
@@ -10,8 +10,10 @@ data class PhoneMusicSample(val ready:Boolean=false,val track:Track?=null,val pl
 data class MediaArtwork(val key:String,val bytes:ByteArray)
 data class MediaQueueItem(val id:String,val track:Track)
 
-/** Only the OEM active source selects a route; no inferred fallback: a cached CarPlay title must never steal BT controls. */
+/** Use the native source when it identifies a different input, or JePlay's active Android session. */
 object LiveMediaPolicy {
+    fun source(oem:PhoneMusicSource?,jePlayActive:Boolean):PhoneMusicSource? =
+        if(jePlayActive&&(oem==null||oem==PhoneMusicSource.CARPLAY))PhoneMusicSource.JEPLAY else oem
     fun fresh(sample:PhoneMusicSample,now:Long)=now-sample.receivedAt in 0..15_000
     fun ready(sample:PhoneMusicSample,now:Long)=fresh(sample,now)&&sample.ready&&sample.playback in 1..3&&sample.track!=null
     fun render(source:PhoneMusicSource,sample:PhoneMusicSample,link:VehicleLinkState,foreground:Boolean,busy:Boolean,now:Long):MediaState {

@@ -1181,3 +1181,14 @@ Check Engine. Предупреждение системы управления �
 Состояние процесса зарядки тяговой батареи.	Traction battery charging state.
 Неисправность силовой установки.	Powertrain failure.
 Состояние системы электрического привода (EDS). Цвет показывает состояние или предупреждение.	Electric drive system (EDS). The color indicates a state or warning.
+Подключение телефона	Phone connection
+Разрешить доступ к музыке JePlay	Allow access to JePlay music
+Доступ к уведомлениям Jeland OS нужен для показа трека и управления музыкой.	Jeland OS needs notification access to show the current track and control playback.
+Настройки подключения телефона недоступны.	Phone connection settings are unavailable.
+Подключаем карту CarPlay…	Connecting to the CarPlay map…
+Ожидаем карту от JePlay. Проверьте подключение iPhone.	Waiting for the map from JePlay. Check your iPhone connection.
+Разрешите передачу карты сторонним лаунчерам в настройках JePlay.	Enable map sharing with other launchers in JePlay settings.
+Не удалось подключить карту CarPlay.	Could not connect to the CarPlay map.
+Повторить подключение	Retry connection
+Открыть JePlay	Open JePlay
+Не удалось открыть JePlay.	Could not open JePlay.

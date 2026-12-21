@@ -1,11 +1,15 @@
 package ru.jeland.os
 
-import android.graphics.Bitmap
 import android.location.Location
-import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
+import app.organicmaps.sdk.JelandMapView
 import app.organicmaps.sdk.downloader.CountryItem
 import app.organicmaps.sdk.Framework
 import app.organicmaps.sdk.location.LocationState
@@ -30,8 +34,11 @@ class CoMapsIntegrationInstrumentation {
     private fun capture(name:String) {
         ui.waitForIdle();Thread.sleep(500)
         val folder=File(ui.activity.getExternalFilesDir(null),"qa-comaps").apply {mkdirs()}
-        val image=ui.onRoot().captureToImage().asAndroidBitmap()
-        File(folder,"$name.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
+        instrumentation.uiAutomation.executeShellCommand("screencap -p").use {fd->
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use {image->
+                File(folder,"$name.png").outputStream().use {image.copyTo(it)}
+            }
+        }
     }
     private fun cameraLooksAhead(point:GeoPoint,bearing:Double):Boolean=ui.runOnIdle {
         val center=Framework.nativeGetScreenRectCenter()
@@ -294,6 +301,46 @@ class CoMapsIntegrationInstrumentation {
             ui.waitUntil(10_000){cameraLooksAhead(reverse,reverseHeading)}
         }finally {
             ui.runOnIdle {engine.stop(false);gps.endDemo();gps.start();app.theme.setMode(theme)}
+        }
+    }
+    @Test fun compactMapsUseALowerVehicleMarkerAndAWiderDrivingView() {
+        assumeTrue(shell("getprop init.svc.bstsvcmgrtest")=="running"&&BuildConfig.DEMO_FEATURES)
+        val app=(ui.activity.application as JelandApplication).container
+        val host=app.navigation
+        val engine=host.comaps
+        ui.runOnIdle {app.firstRun.finish()}
+        ui.onNodeWithTag("nav-navigation").performClick()
+        ui.waitUntil(30_000){engine.ready.value&&mainMapSurface?.hasPresentedFrame()==true}
+        try {
+            val point=GeoPoint(42.5078,1.5220)
+            ui.runOnIdle {host.gps.demoLocation(point,60.0,3f);engine.follow()}
+            ui.waitUntil(12_000){cameraLooksAhead(point,60.0)&&ui.runOnIdle {Framework.nativeGetDrawScale()>=16}}
+            val full=ui.runOnIdle {checkNotNull(mainMapSurface)}
+            val scale=ui.runOnIdle {Framework.nativeGetDrawScale()}
+            fun awaitOverview(previous:JelandMapView):JelandMapView {
+                var cameraState=""
+                try {
+                    ui.waitUntil(12_000){ui.runOnIdle {
+                        val map=mainMapSurface?:return@runOnIdle false
+                        val viewport=mainMapViewport?:return@runOnIdle false
+                        val carY=viewport.bottom-viewport.followOffset
+                        val drawScale=Framework.nativeGetDrawScale()
+                        cameraState="Presented=${map.hasPresentedFrame()}, size=${map.width}x${map.height}, carY=$carY, scale=$drawScale, fullScale=$scale"
+                        map!==previous&&map.hasPresentedFrame()&&carY in (map.height*.68).roundToInt()..(map.height*.83).roundToInt()&&drawScale<scale
+                    }}
+                }catch(failure:ComposeTimeoutException){throw AssertionError(cameraState,failure)}
+                return ui.runOnIdle {checkNotNull(mainMapSurface)}
+            }
+            ui.onNodeWithTag("nav-home").performClick()
+            val widget=awaitOverview(full)
+            capture("compact-camera-home")
+            ui.runOnIdle {ui.activity.setContent {ru.jeland.os.ui.theme.JelandTheme(false) {
+                CoMapsClusterSurface(host,false,Modifier.width(360.dp).height(180.dp),guidance=false,compact=true)
+            }}}
+            awaitOverview(widget)
+            capture("compact-camera-cluster")
+        }finally {
+            ui.runOnIdle {engine.stop(false);host.gps.endDemo();host.gps.start()}
         }
     }
     @Test fun renderedMapTurnsWithMovementWhenGpsReportsZeroSpeedAndBearing() {

@@ -6,6 +6,7 @@ param(
     [switch]$Yes
 )
 $ErrorActionPreference = 'Stop'
+Import-Module -Name (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1')
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $Adb = Join-Path $Root 'tools\adb.exe'
 $Helper = Join-Path $Root 'install-helper\helper.dex'

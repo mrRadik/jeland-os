@@ -228,8 +228,8 @@ import ru.jeland.os.ui.theme.Jeland
     }
 }
 @Composable fun MusicScreen(s:UiState,model:MainViewModel) { FullMusicPlayer(s.media,model.dependencies.media) }
-@Composable fun NavigationScreen(s:UiState,model:MainViewModel,mapVisible:Boolean=true,onSettings:()->Unit={}) {
-    ru.jeland.os.navigation.FullNavigationScreen(model.dependencies.navigation,s.dark)
+@Composable fun NavigationScreen(s:UiState,model:MainViewModel,mapVisible:Boolean) {
+    ru.jeland.os.navigation.FullNavigationScreen(model.dependencies.navigation,s.dark,mapVisible)
 }
 @Composable fun VehicleScreen(s:UiState,model:MainViewModel,show:(Popup)->Unit) {
     val r=model.dependencies.vehicle

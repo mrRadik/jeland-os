@@ -32,7 +32,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.organicmaps.sdk.JelandMapView
 import app.organicmaps.sdk.Map as CoMap
-import app.organicmaps.sdk.MapRenderingListener
 import app.organicmaps.sdk.OrganicMaps
 import app.organicmaps.sdk.downloader.CountryItem
 import ru.jeland.os.localization.LocalizedIcon as Icon
@@ -47,7 +46,7 @@ import ru.jeland.os.ui.theme.*
 // transfer ownership before attaching the next surface, including the home map.
 private var currentSurface:JelandMapView?=null
 
-@Composable private fun CoMapsSurface(repository:CoMapsRepository,dark:Boolean,modifier:Modifier=Modifier,topOverlay:Int=0,bottomOverlay:Int=0,guidance:Boolean=false,projection:Boolean=false,compact:Boolean=false,bottomOverlayCoversCar:Boolean=true) {
+@Composable private fun CoMapsSurface(repository:CoMapsRepository,dark:Boolean,modifier:Modifier=Modifier,topOverlay:Int=0,bottomOverlay:Int=0,guidance:Boolean=false,projection:Boolean=false,compact:Boolean=false,bottomOverlayCoversCar:Boolean=true,camera:CoMapsCamera=CoMapsCamera.NAVIGATION) {
     val owner=LocalLifecycleOwner.current
     val ownerState by owner.lifecycle.currentStateFlow.collectAsState()
     val mapBackground=if(dark)Jeland.colors.map else Jeland.colors.raised
@@ -70,10 +69,13 @@ private var currentSurface:JelandMapView?=null
     var framePresented by remember {mutableStateOf(false)}
     LaunchedEffect(repository){repository.initialize()}
     LaunchedEffect(ready,dark){if(ready)repository.theme(dark)}
+    LaunchedEffect(framePresented,view) {
+        if(framePresented&&view===currentSurface)repository.surfaceReady(camera)
+    }
     DisposableEffect(lifecycle,ready) {
         val observer=LifecycleEventObserver {_,event->
             if(ready)when(event) {
-                Lifecycle.Event.ON_RESUME->{OrganicMaps.nativeSetContext(context);repository.resume();view?.takeIf {it===currentSurface}?.let {it.map().onResume();repository.surfaceReady()}}
+                Lifecycle.Event.ON_RESUME->{OrganicMaps.nativeSetContext(context);repository.resume();view?.takeIf {it===currentSurface}?.let {it.map().onResume();if(it.hasPresentedFrame())repository.surfaceReady(camera)}}
                 Lifecycle.Event.ON_PAUSE->{view?.takeIf {it===currentSurface}?.let {it.map().onPause();repository.surfacePaused()};OrganicMaps.nativeSetContext(context.applicationContext)}
                 else->Unit
             }
@@ -84,18 +86,14 @@ private var currentSurface:JelandMapView?=null
     if(ready)Box(modifier.background(mapBackground)) {
         AndroidView(factory={host->
             currentSurface?.let {old->repository.surfacePaused();old.releaseRenderer();old.visibility=View.INVISIBLE}
-            JelandMapView(host,repository.locationHelper,object:MapRenderingListener {
-                override fun onRenderingCreated(){repository.surfaceReady()}
-                override fun onRenderingRestored(){repository.surfaceReady()}
-                override fun onRenderingInitializationFinished(){repository.surfaceReady()}
-            },{framePresented=it}).also {mapView->
+            JelandMapView(host,repository.locationHelper){framePresented=it}.also {mapView->
                 mapView.map().setCallbackUnsupported {repository.error.value="Устройство не поддерживает отрисовку карты"}
                 mapView.map().onStart();mapView.map().onResume();currentSurface=mapView;view=mapView
-                if(!projection)mainMapSurface=mapView
+                if(!projection){mainMapViewport=null;mainMapSurface=mapView}
             }
         },modifier=Modifier.fillMaxSize().testTag("comaps-map").onSizeChanged {size=it},update={mapView->
             val cameraBottomOverlay=if(bottomOverlayCoversCar)bottomOverlay else 0
-            if(currentSurface===mapView)coMapsViewport(size.width,size.height,topOverlay,cameraBottomOverlay,following,mapView.minimumFollowOffset())?.let {
+            if(currentSurface===mapView)coMapsViewport(size.width,size.height,topOverlay,cameraBottomOverlay,following,mapView.minimumFollowOffset(),camera)?.let {
                 mapView.setViewport(it.cameraTop,it.right,it.bottom,it.followOffset,guidance&&following,bottomOverlay)
                 if(mainMapSurface===mapView)mainMapViewport=it
             }
@@ -132,12 +130,12 @@ private var currentSurface:JelandMapView?=null
                     .onSizeChanged {pixels=it.height},
                 topOverlay=if(compact)0 else (pixels*.10f).toInt(),
                 bottomOverlay=if(compact)0 else (pixels*.25f).toInt(),
-                guidance=guidance,projection=projection,compact=true)
+                guidance=guidance,projection=projection,compact=true,camera=CoMapsCamera.OVERVIEW)
         }
         return
     }
     var pixels by remember {mutableIntStateOf(0)}
-    CoMapsSurface(host.comaps,dark,modifier.onSizeChanged {pixels=it.height},topOverlay=(pixels*if(mapFirst).10f else .19f).toInt(),bottomOverlay=(pixels*if(mapFirst).25f else .12f).toInt(),guidance=guidance,projection=projection)
+    CoMapsSurface(host.comaps,dark,modifier.onSizeChanged {pixels=it.height},topOverlay=(pixels*.19f).toInt(),bottomOverlay=(pixels*.12f).toInt(),guidance=guidance,projection=projection,camera=CoMapsCamera.OVERVIEW)
 }
 
 @Composable fun CoMapsScreen(host:OfflineNavigationRepository,dark:Boolean) {
@@ -273,10 +271,14 @@ private var currentSurface:JelandMapView?=null
     val c=Jeland.colors
     val guidance=state.active&&!state.preview
     var topOverlay by remember {mutableIntStateOf(0)}
-    var attributionHeight by remember {mutableIntStateOf(0)}
+    var widgetWidth by remember {mutableIntStateOf(0)}
+    var attribution by remember {mutableStateOf(IntSize.Zero)}
+    val markerMargin=with(LocalDensity.current){24.dp.roundToPx()}
     val content:@Composable ()->Unit={
-        Box(Modifier.fillMaxSize()) {
-            CoMapsSurface(host.comaps,dark,Modifier.fillMaxSize(),topOverlay=topOverlay,bottomOverlay=attributionHeight,guidance=guidance)
+        Box(Modifier.fillMaxSize().onSizeChanged {widgetWidth=it.width}) {
+            val bottomOverlayCoversCar=attribution.width>=widgetWidth/2-markerMargin
+            CoMapsSurface(host.comaps,dark,Modifier.fillMaxSize(),topOverlay=topOverlay,bottomOverlay=attribution.height,guidance=guidance,
+                bottomOverlayCoversCar=bottomOverlayCoversCar,camera=CoMapsCamera.OVERVIEW)
             val mapLabel=localized("Открыть навигацию")
             Box(Modifier.matchParentSize().clickable(onClickLabel=mapLabel,onClick=onClick))
             Column(Modifier.align(Alignment.TopCenter).padding(horizontal=6.dp).onSizeChanged {topOverlay=it.height},
@@ -299,7 +301,7 @@ private var currentSurface:JelandMapView?=null
                 StrelkaRoadAlertCard(host.roadAlerts,Modifier.padding(top=4.dp),compact=true)
             }
             Text("© OpenStreetMap · CoMaps",color=c.muted,fontSize=Jeland.type.micro,
-                modifier=Modifier.align(Alignment.BottomEnd).onSizeChanged {attributionHeight=it.height}
+                modifier=Modifier.align(Alignment.BottomEnd).onSizeChanged {attribution=it}
                     .background(c.panel.copy(alpha=.8f)).padding(4.dp),maxLines=1)
         }
     }

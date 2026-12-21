@@ -71,6 +71,8 @@ private enum class SettingsTab(val title:String) {
 @Composable private fun SystemSettings(model:MainViewModel) {
     val startup by model.startup.collectAsStateWithLifecycle()
     LanguageSettings(model)
+    Control("Подключение телефона",Modifier.fillMaxWidth().testTag("settings-phone-connection"),
+        onClick=model::openPhoneConnection)
     SystemStartupSettings(startup,model::setSystemStartup,model::openStartupPermission)
     AppUpdateSettings(model.dependencies.updates)
     if(!BuildConfig.DEMO_FEATURES)Panel(Modifier.fillMaxWidth()) {

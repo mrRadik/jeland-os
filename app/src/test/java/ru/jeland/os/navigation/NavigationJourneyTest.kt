@@ -96,7 +96,8 @@ class NavigationJourneyTest {
             assertTrue(viewport.top>=100.coerceAtMost(height/3))
             assertTrue(viewport.bottom<=height-110.coerceAtMost(height/3))
             val anchor=viewport.bottom-viewport.followOffset
-            assertEquals(viewport.bottom-40,anchor)
+            assertEquals(viewport.bottom-50,anchor)
+            assertTrue(viewport.bottom-viewport.cameraTop>=100)
         }
         assertNull(coMapsViewport(0,0,0,0,true))
         val cramped=coMapsViewport(300,300,10000,10000,true)!!

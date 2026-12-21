@@ -65,6 +65,9 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
     private var centeredForFollow=false
     private var followNeedsZoom=true
     private val drivingZoom=CoMapsDrivingZoom()
+    private var surfaceCamera=CoMapsCamera.NAVIGATION
+    // CoMaps also reduces automatic 3D tilt as the map zooms out.
+    private val surfaceDrivingZoom:Int get()=drivingZoom.level-surfaceCamera.zoomOffset
     private var appliedDrivingZoom:Int?=null
     private var automaticZoom=true
     private val journey=CoMapsGuidanceSession()
@@ -287,7 +290,11 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         followJob?.cancel()
         if(ready.value&&CoMap.isEngineCreated())Framework.nativeStopLocationFollow()
     }
-    fun surfaceReady() {
+    internal fun surfaceReady(camera:CoMapsCamera=surfaceCamera) {
+        if(surfaceCamera!=camera) {
+            surfaceCamera=camera
+            if(automaticZoom&&appliedDrivingZoom!=surfaceDrivingZoom)followNeedsZoom=true
+        }
         surfaceVisible=true
         if(following.value){pendingFollow=true;applyPendingFollow()}
     }
@@ -301,11 +308,9 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
             changingFollow=true
             try {
                 if(followNeedsZoom) {
-                    // Recenter also restores a useful driving scale after
-                    // browsing a country/world overview. Do this once, never
-                    // on each GPS update or surface transfer.
+                    // Set the driving scale after recentering or changing the view's camera.
                     followNeedsZoom=false
-                    val zoom=drivingZoom.level
+                    val zoom=surfaceDrivingZoom
                     Framework.nativeZoomToPoint(fix.latitude,fix.longitude,zoom,false)
                     appliedDrivingZoom=zoom
                     delay(100)
@@ -339,7 +344,7 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
     private fun applyDrivingZoom() {
         if(!automaticZoom||!following.value||!surfaceVisible||followNeedsZoom||changingFollow||routeTransition||!CoMap.isEngineCreated())return
         if(LocationState.getMode() !in listOf(LocationState.FOLLOW,LocationState.FOLLOW_AND_ROTATE))return
-        val target=drivingZoom.level
+        val target=surfaceDrivingZoom
         if(appliedDrivingZoom==target)return
         val fix=locationHelper.savedLocation?:return
         Framework.nativeZoomToPoint(fix.latitude,fix.longitude,target,true)
@@ -448,7 +453,7 @@ class CoMapsRepository(context:Context,private val gps:AndroidGpsSource,val voic
         Framework.nativeDeactivatePopup();Framework.nativeDeactivateMapSelectionCircle(false)
         automaticZoom=true;appliedDrivingZoom=null
         Framework.nativeSet3dMode(true,false)
-        locationHelper.savedLocation?.let {Framework.nativeZoomToPoint(it.latitude,it.longitude,drivingZoom.level,false)}
+        locationHelper.savedLocation?.let {Framework.nativeZoomToPoint(it.latitude,it.longitude,surfaceDrivingZoom,false)}
         followNeedsZoom=false
         state.value=state.value.copy(preview=false)
         RoutingController.get().start()

@@ -71,7 +71,7 @@ class VehicleMediaRepository(private val store:SettingsStore,private val link:St
     override fun previous()=control(4)
     override fun setSource(value:String) {
         if(link.value.demo){mock.setSource(value);return}
-        // Live routing is determined solely by CURRENT_SOURCE_TYPE.
+        // Live routing follows the head unit or the active JePlay session.
     }
     // Unsupported remote features never mutate a DEMO placeholder in live mode.
     override fun seek(seconds:Int){if(link.value.demo)mock.seek(seconds)}
