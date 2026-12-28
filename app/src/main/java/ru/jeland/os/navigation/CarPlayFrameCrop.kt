@@ -37,9 +37,16 @@ internal fun carPlayFrameCrop(
 ): CarPlayFrameCrop {
     require(sourceAspect.isFinite() && sourceAspect > 0 && width > 0 && height > 0)
     val targetAspect = width.toDouble() / height
-    val visibleWidth = (minOf(1.0, targetAspect / sourceAspect) / options.zoom).toFloat()
-    val visibleHeight = (minOf(1.0, sourceAspect / targetAspect) / options.zoom).toFloat()
-    val left = (options.focusX - visibleWidth / 2).coerceIn(0f, 1f - visibleWidth)
+    // Reserve room to pan when the stream spans the entire width.
+    // Apply the same magnification on both axes to preserve road geometry.
+    val pan = kotlin.math.abs(options.focusX - .5f)
+    val ratio = minOf(1.0, targetAspect / sourceAspect).toFloat()
+    val zoom = maxOf(options.zoom, (1f + .5f * pan) * ratio)
+    val visibleWidth = (minOf(1.0, targetAspect / sourceAspect) / zoom).toFloat()
+    val visibleHeight = (minOf(1.0, sourceAspect / targetAspect) / zoom).toFloat()
+    val left = if (targetAspect >= sourceAspect || visibleWidth >= .5f)
+        (1f - visibleWidth) * options.focusX
+    else (options.focusX - visibleWidth / 2).coerceIn(0f, 1f - visibleWidth)
     val bottom = (1f - options.focusY - visibleHeight / 2).coerceIn(0f, 1f - visibleHeight)
     return CarPlayFrameCrop(left, bottom, left + visibleWidth, bottom + visibleHeight)
 }

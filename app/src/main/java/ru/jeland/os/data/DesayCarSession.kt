@@ -126,6 +126,19 @@ class DesayCarSession(context: Context, private val settings: SettingsStore) {
         }
         report("GET $key VALUE=${decoded?.second}")
     }
+    // Confirm changes by fresh GET before the five-second polling cycle.
+    fun confirmAutomationEngine() {
+        val token = epoch
+        worker.schedule({
+            if (token != epoch || !foreground || bus == null) return@schedule
+            runCatching {
+                read(VdsKey(VerifiedVehicleProtocol.INFO, 13), token)
+                read(VdsKey(VerifiedVehicleProtocol.INFO, 74), token)
+                if (token == epoch) publish()
+            }.onFailure { report("AUTOMATION_CONFIRM_READ_ERROR " + it.javaClass.simpleName) }
+        }, 1700L, TimeUnit.MILLISECONDS)
+    }
+
     private fun readAll(token: Int) {
         if(bus==null || token!=epoch)return
         for((module,commands) in VerifiedVehicleProtocol.subscriptions)for(cmd in commands){

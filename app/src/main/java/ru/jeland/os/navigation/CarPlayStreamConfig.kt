@@ -10,7 +10,7 @@ internal data class CarPlayStreamConfig(
     val widthPixels: Int = 960,
     val heightPixels: Int = 1280,
     val scalePercent: Int = 100,
-    val markerXPercent: Int = 50,
+    val markerXPercent: Int = 60,
     val markerYPercent: Int = 45,
 ) {
     // Same rounding order as JePlay's CarPlayClusterDisplay.config().
@@ -37,11 +37,19 @@ internal data class CarPlayStreamConfig(
 
     companion object {
         // Start upgraded installations on the vehicle-tested calibration, then keep manual edits.
-        private const val KEY = "carplay.stream.config.v2"
+        private const val KEY = "carplay.stream.config.v3"
         private fun roundToEight(value: Double) = (Math.round(value / 8) * 8).toInt().coerceAtLeast(8)
 
         fun read(store: SettingsStore): CarPlayStreamConfig {
-            val parts = store.string(KEY, "").split(',')
+            val saved = store.string(KEY, "")
+            if (saved.isNotEmpty()) return parse(saved)
+            val previous = parse(store.string("carplay.stream.config.v2", ""))
+            val migrated = if (previous.markerXPercent == 50) previous.copy(markerXPercent = 60) else previous
+            return migrated.also { it.save(store) }
+        }
+
+        private fun parse(saved: String): CarPlayStreamConfig {
+            val parts = saved.split(',')
             if (parts.size != 5) return CarPlayStreamConfig()
             val values = parts.map { it.toIntOrNull() ?: return CarPlayStreamConfig() }
             return runCatching { CarPlayStreamConfig(values[0], values[1], values[2], values[3], values[4]) }

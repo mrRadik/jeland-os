@@ -1,9 +1,19 @@
 package ru.jeland.os.navigation
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarPlayFrameCropTest {
+    @Test fun portraitStreamRespondsToHorizontalPanAtBaseZoom() {
+        for (target in CarPlayMapTarget.entries) {
+            val left = carPlayFrameCrop(.75, 1200, 800, target.defaults.copy(focusX=.25f))
+            val right = carPlayFrameCrop(.75, 1200, 800, target.defaults.copy(focusX=.75f))
+            assertTrue(left.left < right.left)
+            assertEquals(left.right-left.left,right.right-right.left,.0001f)
+        }
+    }
+
     @Test fun portraitCropMaintainsProportionsAndAdjustsFocus() {
         val sourceAspect=16.0/9
         val options=CarPlayFrameOptions(focusX=.35f)

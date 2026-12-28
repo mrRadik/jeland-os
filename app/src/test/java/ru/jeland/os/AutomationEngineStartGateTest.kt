@@ -6,6 +6,22 @@ import ru.jeland.os.core.*
 import ru.jeland.os.core.automation.*
 
 class AutomationEngineStartGateTest {
+    @Test fun confirmSparseTransitionsAndRearmBeforeSleep() {
+        val gate=AutomationEngineStartGate(MemorySettingsStore())
+        gate.sample(1,4,0,0,wallMillis=10000)
+        assertTrue(gate.needsConfirmation)
+        assertNotNull(gate.sample(1,4,1700,1700,wallMillis=11700))
+        assertFalse(gate.needsConfirmation)
+        gate.sample(0,0,3000,3000,wallMillis=13000)
+        assertTrue(gate.needsConfirmation)
+        gate.sample(0,0,4700,4700,wallMillis=14700)
+        assertNull(gate.cycleId)
+        assertFalse(gate.needsConfirmation)
+        gate.sample(1,4,7000,7000,wallMillis=17000)
+        assertNotNull(gate.sample(1,4,8700,8700,wallMillis=18700))
+        assertEquals(4000L,gate.engineOffMillis(18700))
+    }
+
     @Test fun accessoryAwakeAndMissingDataNeverStartHeaters() {
         val gate=AutomationEngineStartGate(MemorySettingsStore())
         for(i in 0..10){assertNull(gate.sample(0,1,i*5000L,i*5000L));assertNull(gate.sample(null,4,i*5000L,i*5000L))}

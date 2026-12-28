@@ -20,6 +20,8 @@ class AutomationEngineStartGate(private val store:SettingsStore) {
     private var since:Long?=null
     private var startWall:Long?=null
     private var stoppedSince:Long?=null
+    val confirmationSince get() = since ?: stoppedSince?.takeIf { cycleId != null || sawRunning }
+    val needsConfirmation get() = confirmationSince != null
     fun interrupted(){last=null;since=null;startWall=null;stoppedSince=null}
     fun vehicleSlept(wallMillis:Long?=System.currentTimeMillis()){
         if(cycleId!=null||sawRunning) {
@@ -66,6 +68,7 @@ class AutomationEngineStartGate(private val store:SettingsStore) {
         val offMillis=engineOffMillis(wallMillis)
         persist(ACTIVE,if(offMillis!=null)"$id|$offMillis"else id)
         cycleId=id;cycleEngineOffMillis=offMillis
+        since=null;startWall=null
         return id
     }
     companion object {
