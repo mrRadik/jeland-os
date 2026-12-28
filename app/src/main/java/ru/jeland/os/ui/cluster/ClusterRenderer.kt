@@ -70,7 +70,7 @@ internal class ClusterRenderer(private val resources:Resources) {
     private fun arc(c:Canvas,d:ClusterDial,r:Float,start:Float,sweep:Float,tint:Int,width:Float){c.drawArc(bounds(d,r),start,sweep,false,ink(tint,width))}
     fun draw(c:Canvas,s:ClusterPanelState,design:ClusterDesign,isDark:Boolean,clock:String,l:ClusterLabels,
              animatedSpeed:Float?,animatedRpm:Float?,miniature:Boolean=false,
-             accent:ClusterAccent=ClusterAccent.CYAN,beltVisible:Boolean=true,startup:ClusterStartupNeedles?=null,includeMessage:Boolean=true,roadAlert:RoadAlert?=null,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP) {
+             accent:ClusterAccent=ClusterAccent.CYAN,beltVisible:Boolean=true,startup:ClusterStartupNeedles?=null,includeMessage:Boolean=true,roadAlert:RoadAlert?=null,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP,carPlayMap:Boolean=false) {
         val currentTitle=if(miniature)null else roadAlert?.title
         if(currentTitle!=cameraTitle){cameraTitle=currentTitle;cameraLimit=currentTitle?.let {RoadAlertSymbol.cameraSpeedLimit(it)}}
         startupNeedles=startup
@@ -127,7 +127,7 @@ internal class ClusterRenderer(private val resources:Resources) {
                     text(c,value,x,if(mapGuidance)294f else 148f,27f,white,true,maxWidth=122f)
                     text(c,units[index],x,if(mapGuidance)328f else 182f,20f,muted,maxWidth=122f)
                 }
-                if(!miniature&&navigationMode==ClusterNavigationMode.MAP)text(c,"\u00a9 OpenStreetMap \u00b7 CoMaps",1024f,686f,12f,muted,maxWidth=300f)
+                if(!miniature&&navigationMode==ClusterNavigationMode.MAP&&!carPlayMap)text(c,"\u00a9 OpenStreetMap \u00b7 CoMaps",1024f,686f,12f,muted,maxWidth=300f)
 
             }
             ClusterDesign.SPORT->{

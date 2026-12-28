@@ -35,6 +35,7 @@ internal enum class JePlayMapStatus { CONNECTING, WAITING, STREAMING, SHARING_DI
 internal class JePlayMapView(
     context: Context,
     private val mapService: ComponentName,
+    private val streamConfig: CarPlayStreamConfig? = null,
     private val onStatus: (JePlayMapStatus) -> Unit
 ) : SurfaceView(context), SurfaceHolder.Callback {
     private val main = Handler(Looper.getMainLooper())
@@ -112,6 +113,7 @@ internal class JePlayMapView(
             if (!send(ATTACH, dimensions().apply {
                 putBinder("hostToken", token)
                 putInt("displayId", targetDisplay.displayId)
+                streamConfig?.let { putBundle("streamConfig", it.bundle()) }
             })) fail()
         }
 

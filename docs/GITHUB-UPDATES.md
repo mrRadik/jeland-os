@@ -7,7 +7,7 @@
 
 Если установка не разрешена, выдайте разрешение Jeland OS в Android. Если
 штатное окно разрешения недоступно, воспользуйтесь
-[комплектным Windows-установщиком](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-Windows-Installer.zip).
+[Windows-установщиком 1.4.6](https://github.com/mrRadik/jeland-os/releases/download/v1.4.6/JelandOS-Windows-Installer.zip).
 Он выдаёт это разрешение Jeland OS при установке. Отдельный помощник не нужен.
 
 После закрытия установщика без обновления APK сохраняется. Повторите установку

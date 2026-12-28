@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import ru.jeland.os.BuildConfig
 import ru.jeland.os.core.*
 import ru.jeland.os.navigation.StrelkaRoadAlertsSettings
+import ru.jeland.os.navigation.CarPlayMapSettings
 import ru.jeland.os.ui.cluster.AccentColorPicker
 import ru.jeland.os.ui.cluster.ClusterColorSettings
 import ru.jeland.os.ui.cluster.ClusterDesignSettings
@@ -50,8 +51,11 @@ private enum class SettingsTab(val title:String) {
                 when(selected) {
                     SettingsTab.SYSTEM->SystemSettings(model)
                     SettingsTab.APPEARANCE->AppearanceSettings(s,model,onClusterPreview)
-                    SettingsTab.NAVIGATION->Panel(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(22.dp)){StrelkaRoadAlertsSettings(model.dependencies.navigation.roadAlerts)}
+                    SettingsTab.NAVIGATION-> {
+                        CarPlayMapSettings(model.dependencies.navigation)
+                        Panel(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(22.dp)){StrelkaRoadAlertsSettings(model.dependencies.navigation.roadAlerts)}
+                        }
                     }
                     SettingsTab.CLUSTER-> {
                         ClusterDesignSettings(s,onClusterPreview)

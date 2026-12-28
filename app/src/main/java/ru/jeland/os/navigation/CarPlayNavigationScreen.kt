@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.PatternMatcher
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,10 +31,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
 import ru.jeland.os.data.JEPLAY_PACKAGES
 import ru.jeland.os.ui.Control
 import ru.jeland.os.ui.Label
+import ru.jeland.os.ui.theme.Jeland
 
 @Composable
 internal fun rememberJePlayMapService(): ComponentName? {
@@ -60,23 +64,90 @@ internal fun rememberJePlayMapService(): ComponentName? {
 }
 
 @Composable
-internal fun CarPlayNavigationScreen(mapService: ComponentName, mapVisible: Boolean) {
+internal fun CarPlayNavigationScreen(repository: OfflineNavigationRepository, mapService: ComponentName, mapVisible: Boolean) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     if (!mapVisible || !lifecycle.isAtLeast(Lifecycle.State.RESUMED)) return
+    val status by repository.carPlay.status.collectAsStateWithLifecycle()
+    if (status == JePlayMapStatus.FAILED) {
+        // Some head-unit firmwares may reject public virtual displays. Keep the existing
+        // direct navigation screen available on those devices.
+        val config by repository.carPlay.sourceConfig.collectAsStateWithLifecycle()
+        LegacyCarPlayNavigationScreen(mapService, config)
+        return
+    }
+    val context = LocalContext.current
+    val launchJePlay = remember(context, mapService) { context.packageManager.getLaunchIntentForPackage(mapService.packageName) }
+    val options by repository.carPlay.options.collectAsStateWithLifecycle()
+    val streaming = status == JePlayMapStatus.STREAMING
+    Box(Modifier.fillMaxSize().testTag("carplay-navigation-screen"), contentAlignment = Alignment.Center) {
+        SharedCarPlayOutput(repository.carPlay, mapService, Modifier.matchParentSize()
+            .then(if (streaming) Modifier.testTag("carplay-map-viewport") else Modifier), options.getValue(CarPlayMapTarget.NAVIGATION))
+        if (streaming && launchJePlay != null) {
+            Box(Modifier.matchParentSize().clickable { runCatching { context.startActivity(launchJePlay) } })
+        } else if (!streaming) {
+            Box(Modifier.matchParentSize().background(Jeland.colors.background),contentAlignment=Alignment.Center) {
+                CarPlayConnectionPanel(status, launchJePlay, repository.carPlay::retry)
+            }
+        }
+    }
+}
+
+/** Use the shared map for our widgets, with CoMaps available before a CarPlay connection. */
+@Composable
+internal fun SharedNavigationMap(
+    repository: OfflineNavigationRepository,
+    modifier: Modifier,
+    target: CarPlayMapTarget,
+    secondaryDisplay: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    fallback: @Composable (Modifier) -> Unit,
+) {
+    val selected by repository.carPlay.selected.collectAsStateWithLifecycle()
+    val status by repository.carPlay.status.collectAsStateWithLifecycle()
+    val options by repository.carPlay.options.collectAsStateWithLifecycle()
+    val service = rememberJePlayMapService()
+    val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val visible = lifecycle.isAtLeast(if (secondaryDisplay) Lifecycle.State.STARTED else Lifecycle.State.RESUMED)
+    if (!selected || service == null || !visible || status == JePlayMapStatus.FAILED || status == JePlayMapStatus.SHARING_DISABLED) {
+        fallback(modifier)
+        return
+    }
+    val streaming = status == JePlayMapStatus.STREAMING
+    Box(modifier) {
+        SharedCarPlayOutput(repository.carPlay, service, Modifier.matchParentSize()
+            .then(if(streaming)Modifier.testTag("carplay-map-${target.name.lowercase()}")else Modifier), options.getValue(target))
+        if (!streaming) fallback(Modifier.matchParentSize())
+        else if (onClick != null) Box(Modifier.matchParentSize().clickable(onClick = onClick))
+    }
+}
+
+@Composable
+private fun SharedCarPlayOutput(stream: JePlayMapStream, service: ComponentName, modifier: Modifier, options: CarPlayFrameOptions) {
+    key(service) {
+        AndroidView(
+            factory = { JePlayFrameView(it, stream, service, options) },
+            modifier = modifier,
+            onRelease = { it.close() },
+            update = { it.setOptions(options) },
+        )
+    }
+}
+
+@Composable
+private fun LegacyCarPlayNavigationScreen(mapService: ComponentName, config: CarPlayStreamConfig) {
 
     val context = LocalContext.current
     val launchJePlay = remember(context, mapService) { context.packageManager.getLaunchIntentForPackage(mapService.packageName) }
     var status by remember(mapService) { mutableStateOf(JePlayMapStatus.CONNECTING) }
     var surfaceGeneration by remember(mapService) { mutableIntStateOf(0) }
-    var launchFailed by remember { mutableStateOf(false) }
     val streaming = status == JePlayMapStatus.STREAMING
 
     Box(Modifier.fillMaxSize().testTag("carplay-navigation-screen"), contentAlignment = Alignment.Center) {
         if (status != JePlayMapStatus.SHARING_DISABLED && status != JePlayMapStatus.FAILED) {
-            key(mapService, surfaceGeneration) {
+            key(mapService, surfaceGeneration, config) {
                 AndroidView(
                     factory = { context ->
-                        JePlayMapView(context, mapService) { next ->
+                        JePlayMapView(context, mapService, config.takeIf { supportsCarPlayStreamConfig(context, mapService) }) { next ->
                             if (status == JePlayMapStatus.STREAMING && next == JePlayMapStatus.WAITING) {
                                 surfaceGeneration++
                             }
@@ -90,35 +161,33 @@ internal fun CarPlayNavigationScreen(mapService: ComponentName, mapVisible: Bool
             }
         }
         if (!streaming) {
-            Column(
-                Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                when (status) {
-                    JePlayMapStatus.CONNECTING -> Label("Подключаем карту CarPlay…", small = true)
-                    JePlayMapStatus.WAITING -> Label(
-                        "Ожидаем карту от JePlay. Проверьте подключение iPhone.",
-                        Modifier.testTag("carplay-map-waiting"),
-                        small = true
-                    )
-                    JePlayMapStatus.SHARING_DISABLED -> Label(
-                        "Разрешите передачу карты сторонним лаунчерам в настройках JePlay.",
-                        Modifier.testTag("carplay-sharing-disabled")
-                    )
-                    JePlayMapStatus.FAILED -> {
-                        Label("Не удалось подключить карту CarPlay.")
-                        Control("Повторить подключение") { status = JePlayMapStatus.CONNECTING }
-                    }
-                    JePlayMapStatus.STREAMING -> Unit
-                }
-                if (launchJePlay != null) {
-                    Control("Открыть JePlay") {
-                        launchFailed = runCatching { context.startActivity(launchJePlay) }.isFailure
-                    }
-                    if (launchFailed) Label("Не удалось открыть JePlay.", small = true)
-                }
+            CarPlayConnectionPanel(status, launchJePlay) { status = JePlayMapStatus.CONNECTING }
+        }
+    }
+}
+
+@Composable
+private fun CarPlayConnectionPanel(status: JePlayMapStatus, launchJePlay: Intent?, retry: () -> Unit) {
+    val context = LocalContext.current
+    var launchFailed by remember { mutableStateOf(false) }
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        when (status) {
+            JePlayMapStatus.CONNECTING -> Label("Подключаем карту CarPlay…", small = true)
+            JePlayMapStatus.WAITING -> Label("Ожидаем карту от JePlay. Проверьте подключение iPhone.",
+                Modifier.testTag("carplay-map-waiting"), small = true)
+            JePlayMapStatus.SHARING_DISABLED -> {
+                Label("Разрешите передачу карты сторонним лаунчерам в настройках JePlay.", Modifier.testTag("carplay-sharing-disabled"))
+                Control("Повторить подключение", onClick = retry)
             }
+            JePlayMapStatus.FAILED -> {
+                Label("Не удалось подключить карту CarPlay.")
+                Control("Повторить подключение", onClick = retry)
+            }
+            JePlayMapStatus.STREAMING -> Unit
+        }
+        if (launchJePlay != null) {
+            Control("Открыть JePlay") { launchFailed = runCatching { context.startActivity(launchJePlay) }.isFailure }
+            if (launchFailed) Label("Не удалось открыть JePlay.", small = true)
         }
     }
 }

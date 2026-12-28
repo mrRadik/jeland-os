@@ -14,7 +14,6 @@ $ErrorActionPreference='Stop'
 . (Join-Path $PSScriptRoot 'engine/ApkMetadata.ps1')
 $official='ru.jeplay.app'
 $testPackage='ru.jeplay.app.jeland'
-$oemCarPlay='com.desaysv.vehicle.carplayapp'
 
 function Invoke-JePlayAdb([string[]]$Arguments) {
     $result=Invoke-JelandAdb -Root $PSScriptRoot -Serial $Serial -Arguments $Arguments
@@ -35,10 +34,6 @@ function Get-InstalledJePlay([switch]$EnabledOnly) {
 
 function Test-UsesPermission([string]$Dump,[string]$Permission) {
     $Dump -match ('(?m)^\s*'+[regex]::Escape($Permission)+'\s*$')
-}
-
-function Test-EnabledPackage([string]$Name) {
-    ((Invoke-JePlayAdb @('shell','pm','list','packages','--user','0','-e',$Name)) -split '\r?\n') -ccontains "package:$Name"
 }
 
 function Assert-StandaloneJePlayApk([string]$Path) {
@@ -201,21 +196,6 @@ try {
             Write-Host 'Включить JePlay для Jeland OS снова можно в настройках приложений Android.'
         }
     }
-    if($Package -ceq $official -and (Test-EnabledPackage $oemCarPlay)) {
-        Write-Host 'Штатный CarPlay включён. Он может перехватывать подключение iPhone.' -ForegroundColor Yellow
-        if(-not $Yes -and (Read-Host 'Временно отключить штатный CarPlay для работы JePlay? [Y/N]') -match '^[YyДд]$') {
-            try {
-                $null=Invoke-JePlayAdb @('shell','pm','disable-user','--user','0',$oemCarPlay)
-                if(Test-EnabledPackage $oemCarPlay){throw 'Штатный CarPlay остался включён.'}
-                Write-Host 'Штатный CarPlay отключён. Включить его обратно можно в настройках приложений Android.'
-            }catch {
-                Write-Host 'Не удалось отключить штатный CarPlay. При сопряжении iPhone отклоните предложение запустить штатный CarPlay.' -ForegroundColor Yellow
-            }
-        }else {
-            Write-Host 'При сопряжении iPhone отклоните предложение запустить штатный CarPlay.' -ForegroundColor Yellow
-        }
-    }
-
     # Execute the SoftAP helper only from the verified bundled APK.
     # The repair path keeps the current network configuration.
     $imported=$false

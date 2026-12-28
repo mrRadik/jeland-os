@@ -1192,3 +1192,27 @@ Check Engine. Предупреждение системы управления �
 Повторить подключение	Retry connection
 Открыть JePlay	Open JePlay
 Не удалось открыть JePlay.	Could not open JePlay.
+Карта CarPlay	CarPlay map
+Расширенные настройки	Advanced settings
+Открыть настройки	Open settings
+Скрыть настройки	Hide settings
+Настройки карты CarPlay	CarPlay map settings
+Карта уже настроена для автомобиля. Если она отображается правильно, оставьте текущие значения. Изменения могут сместить курсор или обрезать карту.	The map is already set up for your car. If it looks right, keep the current settings. Changes can shift the marker or crop the map.
+Исходная карта	Source map
+Заполнять область	Fill area
+Весь кадр	Entire frame
+Масштаб	Zoom
+Положение по горизонтали	Horizontal position
+Положение по вертикали	Vertical position
+Сбросить положение карты	Reset map framing
+Кадр на экране	On-screen framing
+Общий поток для навигации, главного экрана и приборной панели.	Navigation, the home screen and the instrument cluster share one stream.
+Масштаб потока	Stream scale
+Курсор по горизонтали	Horizontal marker position
+Курсор по вертикали	Vertical marker position
+Передать в JePlay	Send to JePlay
+Передаём настройки карты…	Sending map settings…
+Передайте настройки в JePlay и переподключите iPhone к CarPlay.	Send the settings to JePlay and reconnect your iPhone to CarPlay.
+JePlay принял настройки. Переподключите iPhone к CarPlay.	JePlay accepted the settings. Reconnect your iPhone to CarPlay.
+Включите передачу карты сторонним лаунчерам в JePlay и повторите отправку.	Enable map sharing with other launchers in JePlay and send again.
+JePlay не подтвердил настройки. Повторите отправку.	JePlay did not confirm the settings. Send again.
