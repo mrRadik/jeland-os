@@ -6,20 +6,27 @@ import ru.jeland.os.core.*
 import ru.jeland.os.core.automation.*
 
 class AutomationEngineStartGateTest {
-    @Test fun confirmSparseTransitionsAndRearmBeforeSleep() {
-        val gate=AutomationEngineStartGate(MemorySettingsStore())
-        gate.sample(1,4,0,0,wallMillis=10000)
-        assertTrue(gate.needsConfirmation)
-        assertNotNull(gate.sample(1,4,1700,1700,wallMillis=11700))
-        assertFalse(gate.needsConfirmation)
-        gate.sample(0,0,3000,3000,wallMillis=13000)
-        assertTrue(gate.needsConfirmation)
-        gate.sample(0,0,4700,4700,wallMillis=14700)
+    @Test fun restartConfirmedByRegularPollWithoutReplayingOnReconnect() {
+        val store=MemorySettingsStore()
+        val gate=AutomationEngineStartGate(store)
+        fun sample(engine:Int, at:Long) = gate.sample(engine,engine*4,at,at,wallMillis=10000+at)
+        assertNull(sample(1,0))
+        val first=sample(1,1700)
+        assertNotNull(first)
+        assertNull(sample(0,3000))
+        assertNull(sample(0,3000))
+        assertEquals(first,gate.cycleId)
+        assertNull(sample(0,8000))
         assertNull(gate.cycleId)
-        assertFalse(gate.needsConfirmation)
-        gate.sample(1,4,7000,7000,wallMillis=17000)
-        assertNotNull(gate.sample(1,4,8700,8700,wallMillis=18700))
-        assertEquals(4000L,gate.engineOffMillis(18700))
+        assertNull(sample(1,9000))
+        val second=sample(1,14000)
+        assertNotNull(second)
+        assertNotEquals(first,second)
+        assertEquals(6000L,gate.engineOffMillis(24000))
+        val restored=AutomationEngineStartGate(store)
+        assertNull(restored.sample(1,4,15000,15000))
+        assertNull(restored.sample(1,4,20000,20000))
+        assertEquals(second,restored.cycleId)
     }
 
     @Test fun accessoryAwakeAndMissingDataNeverStartHeaters() {

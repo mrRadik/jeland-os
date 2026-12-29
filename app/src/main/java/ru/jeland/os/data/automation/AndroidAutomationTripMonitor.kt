@@ -21,8 +21,7 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
     initialTripAutoStart:Boolean=false,
     private val onEngineSample:(Int?,Int?,Long)->Unit={_,_,_->},
     private val onEngineUnavailable:()->Unit={},
-    private val onVehicleSleeping:()->Unit={},
-    private val confirmEngine:()->Unit={}) {
+    private val onVehicleSleeping:()->Unit={}) {
     private val app=context.applicationContext
     private val main=Handler(Looper.getMainLooper())
     private val worker=Executors.newSingleThreadExecutor {r->Thread(r,"Automation-trip-read").apply {isDaemon=true}}
@@ -111,7 +110,6 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
             }
         }
     }
-    private var confirmationSample: Long? = null
     private fun observeEngine(state:VehicleLinkState) {
         val now=SystemClock.elapsedRealtime()
         val sample=state.raw[VdsKey(VerifiedVehicleProtocol.INFO,74)]?:return
@@ -121,11 +119,6 @@ class AndroidAutomationTripMonitor(context:Context,private val store:SettingsSto
         val wasRunning=engineGate.cycleId!=null
         runCatching {engineGate.sample(sample.values?.singleOrNull(),power,sample.receivedMillis,now,enabled,wallMillis)}
             .onSuccess {id->
-                val pending = engineGate.confirmationSince
-                if (pending != confirmationSample) {
-                    confirmationSample = pending
-                    if (pending != null) confirmEngine()
-                }
                 if(wasRunning&&engineGate.cycleId==null){
                     onTripEnded()
                     gate.vehicleSlept() // Confirmed engine + ignition OFF also ends the movement cycle, even before HU sleep.
