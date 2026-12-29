@@ -57,7 +57,7 @@ class AppContainer(context: Context,automationDatabaseOverride:ru.jeland.os.data
         initialTripAutoStart=trips.state.value.autoStart,
         onEngineSample={engine, ignition, at ->
             if(trips.engine(engine, ignition, at)&&trips.state.value.recording)TripRecordingService.finish(context)
-        },onEngineUnavailable=trips::engineUnavailable,onVehicleSleeping=trips::vehicleSlept,confirmEngine=car::confirmAutomationEngine)
+        },onEngineUnavailable=trips::engineUnavailable,onVehicleSleeping=trips::vehicleSlept)
 
     val clusterProjection=ru.jeland.os.data.cluster.ClusterProjection(context.applicationContext,preferences,car::recordIntegration)
     internal val clusterReadouts=ClusterReadoutCache()
