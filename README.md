@@ -23,7 +23,8 @@
 
 **Автор и правообладатель — Файсханов Радик Ринатович (mrRadik).**
 
-[Установщик для Windows](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-Windows-Installer.zip) ·
+[Скачать ZIP для Windows](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-Windows-Installer.zip) ·
+[Скачать ZIP для macOS](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-macOS-Installer.zip) ·
 [Скачать APK](https://github.com/mrRadik/jeland-os/releases/latest) ·
 [Сообщить об ошибке](https://github.com/mrRadik/jeland-os/issues) · [Лицензия](LICENSE)
 
@@ -38,12 +39,19 @@ APK устанавливается поверх предыдущей верси�
 Порядок действий описан в [инструкции по активации ADB](https://jconfig.app/tutorial?lang=ru)
 в разделе «Шаг 3 — Активация ADB».
 
-После активации скачайте ZIP-установщик Jeland OS, распакуйте целиком,
-подключите ГУ USB-кабелем и запустите **START.cmd** (или **install.cmd**).
+Для Windows и macOS выпускаются **отдельные ZIP-архивы**. Скачайте один архив
+для своего компьютера, распакуйте его целиком и подключите ГУ USB-кабелем для передачи данных.
+
+| Система компьютера | Скачать | Что запустить после распаковки |
+|---|---|---|
+| Windows | [JelandOS-Windows-Installer.zip](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-Windows-Installer.zip) | `START.cmd` или `install.cmd` |
+| macOS 11 и новее (Intel и Apple Silicon) | [JelandOS-macOS-Installer.zip](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-macOS-Installer.zip) | Дважды щёлкните `START.command` в Finder |
+
 В меню: **1 — Jeland OS и RuVoice**, **2 — Стрелка с выдачей прав**,
 **3 — альтернативный вариант установки обновлений**.
 Комплект содержит Jeland OS, RuVoice и ADB; нужные разрешения выдаются автоматически.
-Для Стрелки нужен интернет на компьютере или `Strelka.apk` рядом с батником.
+Для установки Стрелки подключите компьютер к интернету или положите `Strelka.apk`
+в папку рядом с `START.cmd` или `START.command`.
 На уже установленной Jeland OS можно выбрать только пункт 2, без её переустановки.
 PRO, база и вывод уведомлений настраиваются в самой Стрелке — [инструкция](docs/ROAD-ALERTS.md).
 При первом запуске выберите язык, оформление по миниатюрам, разрешения,
@@ -63,6 +71,11 @@ PRO, база и вывод уведомлений настраиваются в
 сам по себе не включает вывод. [Настройка и доступные данные](docs/CLUSTER-PREVIEW.md).
 
 ## Навигация и сценарии
+
+Чтобы вывести карту **CarPlay** во вкладке «Навигация» Jeland OS, скачайте и
+установите [JePlay](https://jeplay.ru/) отдельно. Подключите iPhone в JePlay
+и в разделе «Настройки → Дополнительно» разрешите делиться живой картой
+с другими лаунчерами. В Jeland OS откройте «Навигацию» и выберите **CarPlay**.
 
 Встроенный навигатор работает на **CoMaps**. Отдельное приложение CoMaps не нужно.
 Обзорная карта мира входит в APK. Подробные регионы скачиваются из каталога
