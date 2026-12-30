@@ -1,0 +1,22 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <queries>
+        <package android:name="ru.jeland.os.jeplaytest" />
+    </queries>
+    <application android:name=".MockApp" android:label="JePlay Mock" android:allowBackup="false"
+        android:icon="@drawable/ic_route" android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name=".PanelActivity" android:exported="true" android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".MusicService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".MapService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.shihab.diplay.action.EMBED_MAP" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

@@ -35,7 +35,7 @@ class OemPhoneMusicTransport(context:Context,private val log:(String)->Unit):Pho
         stopWatching()
         val token=watchEpoch
         onSource=receive
-        sources.start {next->
+        if (!ru.jeland.os.BuildConfig.JEPLAY_MOCK) sources.start {next->
             if(token==watchEpoch){oemSource=next;publishSource()}
         }
         refreshJePlay()
@@ -80,6 +80,7 @@ class OemPhoneMusicTransport(context:Context,private val log:(String)->Unit):Pho
         receive?.invoke(sample)
     }}}
     override fun start(source:PhoneMusicSource,receive:(PhoneMusicSample)->Unit) {
+        check(!ru.jeland.os.BuildConfig.JEPLAY_MOCK || source == PhoneMusicSource.JEPLAY)
         stop();this.source=source;this.receive=receive;val token=epoch
         if(source==PhoneMusicSource.JEPLAY){jePlaySnapshot?.let {delivered(token,it.sample)};return}
         if(source==PhoneMusicSource.USB0||source==PhoneMusicSource.USB1){connectUsb(token);return}

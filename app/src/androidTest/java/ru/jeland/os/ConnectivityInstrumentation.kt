@@ -123,6 +123,7 @@ class ConnectivityInstrumentation {
         } finally {instrumentation.removeMonitor(monitor)}
     }
     @Test fun carPlayMapIsOptionalAndCoMapsOpensByDefault() {
+        ui.runOnIdle {container().navigation.carPlay.select(false)}
         val mapService = findJePlayMapService(ui.activity)
         val arguments = InstrumentationRegistry.getArguments()
         arguments.getString("expectedJePlayPackage")?.let { expected ->
@@ -155,6 +156,59 @@ class ConnectivityInstrumentation {
         } else {
             carPlay.assertDoesNotExist()
             ui.onNodeWithTag("navigation-mode-comaps").assertDoesNotExist()
+        }
+    }
+
+    @Test fun carPlayCalibrationStaysHiddenUntilConfirmed() {
+        org.junit.Assume.assumeTrue(ui.activity.packageName=="ru.jeland.os.jeplaytest")
+        ui.onNodeWithTag("nav-settings").performClick()
+        ui.onNodeWithTag("settings-tab-navigation").performClick()
+        val advanced=ui.onNodeWithTag("carplay-advanced")
+        val apply=ui.onNodeWithTag("carplay-source-apply")
+        val reset=ui.onNodeWithTag("carplay-frame-reset")
+        advanced.assertIsDisplayed()
+        apply.assertDoesNotExist()
+        reset.assertDoesNotExist()
+        advanced.performClick()
+        ui.onNodeWithTag("carplay-advanced-cancel").performClick()
+        apply.assertDoesNotExist()
+        advanced.performClick()
+        ui.onNodeWithTag("carplay-advanced-confirm").performClick()
+        ui.onNodeWithTag("carplay-source-960x1280").assertIsSelected()
+        apply.assertExists()
+        reset.assertExists()
+        advanced.performClick()
+        apply.assertDoesNotExist()
+        reset.assertDoesNotExist()
+    }
+
+    @Test fun sharedCarPlaySourceFollowsNavigationIntoWidgets() {
+        org.junit.Assume.assumeTrue(ui.activity.packageName=="ru.jeland.os.jeplaytest")
+        val repository=container().preferences
+        val previous=repository.state.value
+        val stream=container().navigation.carPlay
+        val previousSource=stream.selected.value
+        fun waitForMap(tag:String) {
+            ui.waitUntil(10_000){ui.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
+            ui.onNodeWithTag(tag).assertIsDisplayed()
+        }
+        try {
+            ui.runOnIdle {
+                repository.change(previous.copy(style=DashboardStyle.CLASSIC,clusterDesign=ClusterDesign.CLASSIC,
+                    clusterNavigationMode=ClusterNavigationMode.MAP))
+                stream.select(false)
+            }
+            ui.onNodeWithTag("nav-navigation").performClick()
+            ui.onNodeWithTag("navigation-mode-carplay").performClick()
+            waitForMap("carplay-map-viewport")
+            ui.onNodeWithTag("nav-home").performClick()
+            waitForMap("carplay-map-home")
+            ui.onNodeWithTag("nav-settings").performClick()
+            ui.onNodeWithTag("settings-tab-cluster").performClick()
+            ui.onNodeWithTag("open-cluster-preview").performScrollTo().performClick()
+            waitForMap("carplay-map-cluster")
+        }finally {
+            ui.runOnIdle {stream.select(previousSource);repository.change(previous)}
         }
     }
 

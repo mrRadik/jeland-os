@@ -8,7 +8,8 @@ import ru.jeland.os.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
-internal val JEPLAY_PACKAGES = listOf("ru.jeplay.app.jeland", "ru.jeplay.app")
+internal val JEPLAY_PACKAGES = if (ru.jeland.os.BuildConfig.JEPLAY_MOCK)
+    listOf("ru.jeland.jeplaymock") else listOf("ru.jeplay.app.jeland", "ru.jeplay.app")
 
 class NativeApps(context:Context,private val report:(String)->Unit={}) {
     private val context=context.applicationContext

@@ -125,7 +125,10 @@ internal fun SharedNavigationMap(
 private fun SharedCarPlayOutput(stream: JePlayMapStream, service: ComponentName, modifier: Modifier, options: CarPlayFrameOptions) {
     key(service) {
         AndroidView(
-            factory = { JePlayFrameView(it, stream, service, options) },
+            factory = { JePlayFrameView(it, stream, service, options).apply {
+                // BlueStacks Rvc64 aborts in glBlendFunc when clipping an opaque TextureView.
+                if (ru.jeland.os.BuildConfig.JEPLAY_MOCK) isOpaque = false
+            } },
             modifier = modifier,
             onRelease = { it.close() },
             update = { it.setOptions(options) },

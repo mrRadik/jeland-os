@@ -6,7 +6,7 @@ Jeland OS рассчитана на Jeland J7 со штатным ГУ Desay и 
 
 ## Установка
 
-1. На Windows 10/11 скачайте [ZIP-установщик 1.4.6](https://github.com/mrRadik/jeland-os/releases/download/v1.4.6/JelandOS-Windows-Installer.zip)
+1. На Windows 10/11 скачайте [ZIP-установщик](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-Windows-Installer.zip)
    и распакуйте **все файлы** в обычную папку. Из окна архива скрипт не запускайте.
 2. На стоянке включите ADB в инженерном меню ГУ. Для входа на Jeland J7 откройте
    штатные настройки → Система и нажмите «Версия» 10 раз. Пункт ADB/USB2.0 → DEVICE

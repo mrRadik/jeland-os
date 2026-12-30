@@ -6,3 +6,4 @@ dependencyResolutionManagement {
 rootProject.name = "JelandOS"
 include(":app")
 include(":comaps-sdk")
+include(":jeplay-mock")

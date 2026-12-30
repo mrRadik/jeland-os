@@ -75,7 +75,9 @@ internal class JePlayMediaSession(private val app: Context) {
 
     private fun activeController(): MediaController? {
         if (!hasAccess(app)) return null
-        return sessions?.getActiveSessions(listener)?.firstOrNull()?.takeIf { it.packageName in JEPLAY_PACKAGES }
+        val active = sessions?.getActiveSessions(listener) ?: return null
+        if (ru.jeland.os.BuildConfig.JEPLAY_MOCK) return active.firstOrNull { it.packageName in JEPLAY_PACKAGES }
+        return active.firstOrNull()?.takeIf { it.packageName in JEPLAY_PACKAGES }
     }
 
     companion object {

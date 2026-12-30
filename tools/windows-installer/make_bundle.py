@@ -65,13 +65,13 @@ def main():
     destination.mkdir(parents=True)
     def copy(source,name):
         target=destination/name;target.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,target)
-    for name in ['START.cmd','install.cmd','windows-setup.ps1','install.ps1','install-strelka.cmd','install-strelka.ps1','setup-strelka.cmd','setup-strelka.ps1',
+    for name in ['START.cmd','RESTORE-CARPLAY.bat','install.cmd','windows-setup.ps1','install.ps1','install-strelka.cmd','install-strelka.ps1','setup-strelka.cmd','setup-strelka.ps1',
                  'install-jeplay.ps1','engine/Import-JePlaySoftAp.sh',
                  'engine/ApkMetadata.ps1','engine/StrelkaAccess.ps1','configure-updates.ps1','enable-updates.cmd','engine/InstallAssist.ps1','engine/AdbTools.ps1','engine/Install-APK.ps1',
                  'install-helper/helper.dex','install-helper/InstallVariants.java']:
         copy(SOURCE/name,name)
     for path in destination.rglob('*'):
-        if path.suffix in ('.ps1','.cmd'):
+        if path.suffix in ('.ps1','.cmd','.bat'):
             text=path.read_text('utf-8-sig').replace('\r\n','\n')
             path.write_bytes((b'\xef\xbb\xbf' if path.suffix=='.ps1' else b'')+text.replace('\n','\r\n').encode())
         elif path.suffix=='.sh':
@@ -164,13 +164,17 @@ REQUEST_INSTALL_PACKAGES для обновлений.
 В официальном JePlay 0.2.21.100 и новее включите «Делиться с другими лаунчерами»
 и выключите «Карта CarPlay на приборной панели». Подключите iPhone и откройте
 «Навигация → CarPlay» в Jeland OS.
+Jeland OS передаёт в JePlay 0.2.21.106 и новее параметры карты при открытии CarPlay.
+Если iPhone был подключён при первом открытии карты, переподключите его один раз.
+По умолчанию выбран поток 960 × 1280, масштаб 100%, курсор 60% по горизонтали
+и 45% по вертикали. Установщик сохраняет текущее состояние штатного CarPlay.
+Чтобы снова включить штатный CarPlay, запустите RESTORE-CARPLAY.bat.
+Выбранный источник карты используется также виджетом главного экрана и нашей
+приборной панелью в режиме карты. В «Настройки → Навигация → Карта CarPlay»
+под кнопкой «Расширенные настройки» можно изменить параметры карты.
 Если установлена прежняя экспериментальная версия JePlay для Jeland OS,
 согласитесь на её временное отключение в пункте 4, чтобы Jeland OS использовала
 официальный JePlay. Данные и настройки прежней версии сохраняются.
-Если штатный CarPlay перехватывает подключение iPhone, установщик предложит
-временно отключить его. Его можно включить обратно в настройках приложений Android.
-При сохранении штатного CarPlay отклоните его предложение о подключении iPhone
-и выберите телефон в JePlay.
 
 Чтобы установить новый APK, укажите его путь в пункте 6 или перетащите файл
 на START.cmd. Для Jeland OS, Стрелки и JePlay меню выбирает их штатную настройку прав

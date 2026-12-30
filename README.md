@@ -23,7 +23,8 @@
 
 **Автор и правообладатель — Файсханов Радик Ринатович (mrRadik).**
 
-[Установщик для Windows (1.4.6)](https://github.com/mrRadik/jeland-os/releases/download/v1.4.6/JelandOS-Windows-Installer.zip) ·
+[Установщик для Windows](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-Windows-Installer.zip) ·
+[Установщик для macOS](https://github.com/mrRadik/jeland-os/releases/latest/download/JelandOS-macOS-Installer.zip) ·
 [Скачать APK](https://github.com/mrRadik/jeland-os/releases/latest) ·
 [Сообщить об ошибке](https://github.com/mrRadik/jeland-os/issues) · [Лицензия](LICENSE)
 
