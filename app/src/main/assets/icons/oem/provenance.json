@@ -1123,6 +1123,16 @@
         787
       ],
       "generation_metadata": "icons/custom/panoramic-shade.json"
+    },
+    "Bluetooth": {
+      "source": "Jeland OS vector",
+      "file": "app/src/main/res/drawable/ic_bluetooth.xml",
+      "sha256": "c8b36fd7fc914449e669ff04c73454c75e7f708a7f1325717ab4cdcf409c160a"
+    },
+    "Thermometer": {
+      "source": "Jeland OS vector",
+      "file": "app/src/main/res/drawable/ic_thermometer.xml",
+      "sha256": "ddab42e66af0be3cceec68920ef78071530e778ac210e7cca55c7a68cf4fb3c5"
     }
   }
 }

@@ -2,12 +2,19 @@ package ru.jeland.os
 
 import android.os.*
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.desaysv.ivi.vdb.event.VDEvent
 import com.desaysv.ivi.vdb.event.id.bt.bean.*
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import ru.jeland.os.data.media.*
+import ru.jeland.os.core.MemorySettingsStore
+import ru.jeland.os.core.VehicleLinkState
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 
 @RunWith(AndroidJUnit4::class)
 class PhoneMusicWireInstrumentation {
@@ -51,5 +58,36 @@ class PhoneMusicWireInstrumentation {
         val b=Bundle().apply {putParcelable("status",VDBTConnect(2))}
         assertEquals(2,BtProtocol.value(VDEvent(BtProtocol.A2DP,b),BtProtocol.A2DP,VDBTConnect::class.java).status)
         try {BtProtocol.value(VDEvent(123,b),BtProtocol.A2DP,VDBTConnect::class.java);fail()}catch(expected:IllegalArgumentException){}
+    }
+
+    @Test fun jePlaySessionReportsMetadataAndHandlesPhoneCommands():Unit = runBlocking {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("jePlayMusicFixture")=="true")
+        val link=MutableStateFlow(VehicleLinkState(demo=false,writesEnabled=true))
+        val repository=VehicleMediaRepository(MemorySettingsStore(),link,
+            OemPhoneMusicTransport(instrumentation.targetContext,{}),{})
+        val ticker=launch(Dispatchers.Main) {
+            repository.start()
+            while(isActive){repository.tick();delay(100)}
+        }
+        try {
+            val start=withTimeout(6000){repository.state.first {it.controlsEnabled&&it.playing&&it.track.title=="JePlay fixture track"}}
+            assertEquals("CarPlay",start.source)
+            assertEquals("Fixture artist",start.track.artist)
+            assertEquals(243,start.track.duration)
+            assertTrue(start.positionKnown)
+            assertNotNull(start.artwork)
+            withContext(Dispatchers.Main){repository.togglePlay()}
+            withTimeout(6000){repository.state.first {it.controlsEnabled&&!it.playing}}
+            withContext(Dispatchers.Main){repository.togglePlay()}
+            withTimeout(6000){repository.state.first {it.controlsEnabled&&it.playing}}
+            withContext(Dispatchers.Main){repository.next()}
+            withTimeout(6000){repository.state.first {it.controlsEnabled&&it.track.title=="JePlay next fixture track"}}
+            withContext(Dispatchers.Main){repository.previous()}
+            withTimeout(6000){repository.state.first {it.controlsEnabled&&it.track.title=="JePlay fixture track"}}
+        } finally {
+            ticker.cancelAndJoin()
+            withContext(Dispatchers.Main){repository.stop()}
+        }
     }
 }

@@ -11,6 +11,18 @@ import ru.jeland.os.data.media.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhoneMusicTest {
     private val sample=PhoneMusicSample(true,Track("Real title","Real artist",249),3,80,5000)
+    @Test fun activeJePlaySessionProvidesCarPlayWithoutReplacingNativeInputs() {
+        assertEquals(PhoneMusicSource.JEPLAY,LiveMediaPolicy.source(null,true))
+        assertEquals(PhoneMusicSource.JEPLAY,LiveMediaPolicy.source(PhoneMusicSource.CARPLAY,true))
+        assertNull(LiveMediaPolicy.source(null,false))
+        assertEquals(PhoneMusicSource.CARPLAY,LiveMediaPolicy.source(PhoneMusicSource.CARPLAY,false))
+        for(source in listOf(PhoneMusicSource.BLUETOOTH,PhoneMusicSource.USB0,PhoneMusicSource.USB1)) {
+            assertEquals(source,LiveMediaPolicy.source(source,true))
+        }
+        assertNull(PhoneMusicSource.JEPLAY.oemId)
+        assertEquals("CarPlay",LiveMediaPolicy.render(PhoneMusicSource.JEPLAY,sample,
+            VehicleLinkState(demo=false,writesEnabled=true),true,false,5000).source)
+    }
     @Test fun liveNeverShowsDemoTracksOrGuessesUnknownTime() {
         val link=VehicleLinkState(demo=false,writesEnabled=true)
         val unknown=LiveMediaPolicy.render(PhoneMusicSource.CARPLAY,PhoneMusicSample(),link,true,false,5000)

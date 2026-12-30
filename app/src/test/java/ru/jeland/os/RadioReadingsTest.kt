@@ -17,6 +17,13 @@ class RadioReadingsTest {
         assertEquals("4G",RadioReadings.mobileType(" 4g "))
         listOf(null,"NoNetwork","Connecting","LTE","garbage").forEach {assertNull(RadioReadings.mobileType(it))}
     }
+    @Test fun disconnectedOemAudioKeepsAConnectedBluetoothPhoneVisible() {
+        val system=ConnectivityState(bluetoothEnabled=true,bluetoothConnected=true,bluetoothPhone=true)
+        val media=MediaState(source=PhoneMusicSource.BLUETOOTH.title,live=true,bluetoothConnected=false)
+        val reading=RadioReadings.withMedia(system,media)
+        assertEquals(true,reading.bluetoothConnected)
+        assertEquals(false,reading.bluetoothAudio)
+    }
     @Test fun weatherNeverFormatsMissingForecastAsDemoTemperature() {
         assertEquals("—°",WeatherState(temperature=null,demo=false).temperatureLabel)
         assertEquals("+8°",WeatherState().temperatureLabel)

@@ -21,7 +21,10 @@ class UiSmokeTest {
     private fun container()=(ui.activity.application as JelandApplication).container
     private fun internalRoute(route:String) {
         ui.onNodeWithTag("nav-${if(route=="car")"settings"else route}").performClick()
-        if(route=="car")ui.onNodeWithTag("open-demo-car").performScrollTo().performClick()
+        if(route=="car") {
+            ui.onNodeWithTag("settings-tab-development").performScrollTo().performClick()
+            ui.onNodeWithTag("open-demo-car").performScrollTo().performClick()
+        }
     }
     @Before fun stablePortraitDemo() {
         ui.runOnIdle {container().car.useVehicle(false);if(!container().climate.state.value.power)container().climate.togglePower()}
@@ -83,6 +86,7 @@ class UiSmokeTest {
     }
     @Test fun themeAutoUsesMockProvider() {
         ui.onNodeWithTag("nav-settings").performClick()
+        ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
         ui.onNodeWithTag("theme-auto").performScrollTo().performClick()
         val night=container().dayNight.isNight.value
         ui.onNodeWithTag("toggle-night").performClick()
@@ -103,9 +107,9 @@ class UiSmokeTest {
         ui.onNodeWithTag("expand-climate").performClick();capture("04-climate")
         ui.onNodeWithTag("close-popup").performClick()
         ui.onNodeWithTag("nav-navigation").performClick();capture("05-navigation")
-        ui.onNodeWithTag("nav-settings").performClick();ui.onNodeWithTag("theme-light").performScrollTo().performClick()
+        ui.onNodeWithTag("nav-settings").performClick();ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick();ui.onNodeWithTag("theme-light").performScrollTo().performClick()
         ui.onNodeWithTag("nav-home").performClick();capture("06-home-light")
-        ui.onNodeWithTag("nav-settings").performClick();ui.onNodeWithTag("theme-dark").performScrollTo().performClick()
+        ui.onNodeWithTag("nav-settings").performClick();ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick();ui.onNodeWithTag("theme-dark").performScrollTo().performClick()
         ui.onNodeWithTag("nav-home").performClick()
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         @Suppress("DEPRECATION") val permissions=context.packageManager.getPackageInfo(context.packageName,4096).requestedPermissions.orEmpty()
@@ -201,7 +205,10 @@ class UiSmokeTest {
                     ui.onNodeWithTag("screen-apps").assertIsDisplayed()
                     ui.onNodeWithTag("popup-apps").assertDoesNotExist()
                 }
-                if(route=="settings")ui.onNodeWithTag("theme-dark").performScrollTo()
+                if(route=="settings") {
+                    ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
+                    ui.onNodeWithTag("theme-dark").performScrollTo()
+                }
                 capture("${theme.name.lowercase()}-screen-$route")
                 if(route=="car") {
                     for(tab in ru.jeland.os.core.VehicleSection.entries) {
@@ -224,6 +231,7 @@ class UiSmokeTest {
             ui.onNodeWithTag("car-option-auto_light").assertIsToggleable()
             ui.waitUntil(5000){container().vehicle.state.value.options[ru.jeland.os.core.VehicleOption.AUTO_LIGHT]!=original}
             ui.onNodeWithTag("nav-settings").performClick()
+            ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
             ui.onNodeWithTag("setting-fuel").performScrollTo().performClick()
             ui.waitUntil(5000){container().preferences.state.value.showFuel!=preferences.showFuel}
             ui.onNodeWithTag("nav-home").performClick()

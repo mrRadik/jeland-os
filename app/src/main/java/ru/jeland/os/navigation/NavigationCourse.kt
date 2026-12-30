@@ -21,7 +21,8 @@ internal class NavigationCourseTracker {
     private var anchorAt:Long?=null
     private var lastAt:Long?=null
     private var course:Double?=null
-    fun reset(){anchor=null;anchorAt=null;lastAt=null;course=null}
+    private var previousDisplacementCourse:Double?=null
+    fun reset(){anchor=null;anchorAt=null;lastAt=null;course=null;previousDisplacementCourse=null}
     fun update(point:GeoPoint,at:Long,reported:Double?,speedMps:Double?,accuracy:Double?):Double? {
         if(!validCoordinates(point.latitude,point.longitude)||at<0||lastAt?.let {at<=it}==true)return course
         lastAt=at
@@ -33,11 +34,30 @@ internal class NavigationCourseTracker {
         val continuous=anchorAt?.let {at-it in 1..15_000}==true
         val validSpeed=speedMps?.takeIf {it.isFinite()&&it in 0.0..70.0}
         val moving=validSpeed!=null&&validSpeed>=1.0
-        val moved=continuous&&separation>=threshold&&(validSpeed==null||moving)
+        val displacementCourse=if(continuous&&separation>=threshold)courseBetween(old!!,point)else null
+        val confirmedDisplacement=displacementCourse!=null&&previousDisplacementCourse?.let {
+            abs(longitudeDelta(displacementCourse-it))<=60.0
+        }==true
         val validReported=reported?.takeIf {it.isFinite()}
-        if(validReported!=null&&(moving||moved))course=navigationBearing(validReported)
-        else if(moved)course=courseBetween(old!!,point)?:course
-        if(old==null||!continuous||moved||validSpeed!=null&&!moving){anchor=point;anchorAt=at}
+        val reportedCourse=validReported?.let(::navigationBearing)
+        // Some GNSS receivers provide a fixed zero for speed or bearing. Two
+        // consistent displacements distinguish movement from a single jump.
+        val northwardDisplacement=displacementCourse?.let {abs(longitudeDelta(it))<=60.0}==true
+        when {
+            reportedCourse==0.0&&confirmedDisplacement&&!northwardDisplacement->course=displacementCourse
+            reportedCourse==0.0&&moving->{
+                if(northwardDisplacement||course==null&&displacementCourse==null)course=0.0
+            }
+            reportedCourse!=null&&moving->course=reportedCourse
+            displacementCourse!=null&&(validSpeed==null||moving||confirmedDisplacement)->
+                course=if(validSpeed==null&&reportedCourse!=null)reportedCourse else displacementCourse
+        }
+        if(old==null||!continuous||displacementCourse!=null) {
+            previousDisplacementCourse=displacementCourse
+            anchor=point;anchorAt=at
+        }else if(anchorAt?.let {at-it>5_000}==true) {
+            previousDisplacementCourse=null
+        }
         return course
     }
 }

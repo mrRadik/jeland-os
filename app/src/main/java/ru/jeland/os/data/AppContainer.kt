@@ -24,7 +24,11 @@ class AppContainer(context: Context,automationDatabaseOverride:ru.jeland.os.data
     val vehicle: VehicleRepository=routing.vehicle
     val climate: ClimateRepository=routing.climate
     val seats: SeatRepository=routing.seats
-    val media: MediaRepository=ru.jeland.os.data.media.VehicleMediaRepository(store,car.link,
+    // The test session has its own permissions. The vehicle link stays in DEMO.
+    private val mediaLink = if (ru.jeland.os.BuildConfig.JEPLAY_MOCK)
+        kotlinx.coroutines.flow.MutableStateFlow(VehicleLinkState(demo=false, writesEnabled=true))
+        else car.link
+    val media: MediaRepository=ru.jeland.os.data.media.VehicleMediaRepository(store,mediaLink,
         ru.jeland.os.data.media.OemPhoneMusicTransport(context,car::recordIntegration),car::recordIntegration)
     val nativeApps=NativeApps(context,car::recordIntegration)
     val cameras=OemCameraLauncher(context,car::recordIntegration,

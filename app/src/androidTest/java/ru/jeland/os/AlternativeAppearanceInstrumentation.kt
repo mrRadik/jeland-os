@@ -35,6 +35,7 @@ class AlternativeAppearanceInstrumentation {
     }
     @Test fun alternateLayoutReusesLiveControlsAndSwitchesBackToClassic() {
         ui.onNodeWithTag("nav-settings").performClick()
+        ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
         ui.onNodeWithTag("style-classic").performScrollTo().performClick()
         val menuTags=listOf("home","music","navigation","car","automations","apps","settings")
         val classicMenu=menuTags.associateWith {ui.onNodeWithTag("nav-$it").fetchSemanticsNode().boundsInRoot}
@@ -134,6 +135,7 @@ class AlternativeAppearanceInstrumentation {
             ui.runOnIdle {VehicleOpening.entries.filterNot {it in openingsBefore}.forEach(app.vehicle::simulateOpening)}
         }
         ui.onNodeWithTag("nav-settings").performClick()
+        ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
         ui.onNodeWithTag("style-classic").performScrollTo().performClick()
         ui.onNodeWithTag("nav-home").performClick()
         ui.onNodeWithTag("hero-banner").assertIsDisplayed()

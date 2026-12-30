@@ -3,9 +3,13 @@ package ru.jeland.os.data
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import ru.jeland.os.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+
+internal val JEPLAY_PACKAGES = if (ru.jeland.os.BuildConfig.JEPLAY_MOCK)
+    listOf("ru.jeland.jeplaymock") else listOf("ru.jeplay.app.jeland", "ru.jeplay.app")
 
 class NativeApps(context:Context,private val report:(String)->Unit={}) {
     private val context=context.applicationContext
@@ -18,6 +22,7 @@ class NativeApps(context:Context,private val report:(String)->Unit={}) {
             .setComponent(ComponentName(ENGINEERING_PACKAGE,"com.desaysv.engmode.MainActivity"))
         fun settingsIntent()=Intent("com.desaysv.vehiclesetting.ACTION_VEHICLE_SETTING")
             .setComponent(ComponentName(SETTINGS_PACKAGE,"com.desaysv.setting.ui.activity.SettingActivity"))
+        fun phoneConnectionIntent()=settingsIntent().setAction("com.desaysv.setting.ACTION_LINK_DEVICE_SETTING")
         fun weatherIntent()=Intent("com.liontech.weather.ACTION_TO_OPEN_ACTIVITY")
             .setComponent(ComponentName(WEATHER_PACKAGE,"com.liontech.weather.SplashActivity"))
     }
@@ -33,11 +38,13 @@ class NativeApps(context:Context,private val report:(String)->Unit={}) {
         return runCatching {context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));true}
             .getOrElse {report("NATIVE_SETTINGS unavailable ${it.javaClass.simpleName}");false}
     }
+    fun openPhoneConnection()=open(phoneConnectionIntent())||open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
     fun openWeather()=open(weatherIntent())
     private fun open(intent:Intent):Boolean {
-        if(!available(intent)){report("NATIVE_APP unavailable ${intent.component?.packageName}");return false}
-        return runCatching {context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));report("NATIVE_APP user_open ${intent.component?.packageName}");true}
-            .getOrElse {report("NATIVE_APP failed ${it.javaClass.simpleName}");false}
+        val target=intent.component?.packageName?:intent.action
+        if(intent.component!=null&&!available(intent)){report("NATIVE_APP unavailable $target");return false}
+        return runCatching {context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));report("NATIVE_APP user_open $target");true}
+            .getOrElse {report("NATIVE_APP failed $target ${it.javaClass.simpleName}");false}
     }
 }
 

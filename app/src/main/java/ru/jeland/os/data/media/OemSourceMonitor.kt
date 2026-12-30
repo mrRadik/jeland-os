@@ -44,6 +44,7 @@ class OemSourceMonitor(private val context:Context,private val log:(String)->Uni
             main.post {if(token==generation)receive?.invoke(source)}
         }finally {reading.set(false)}}
     }
-    fun permits(source:PhoneMusicSource)=bus?.let {runCatching {OemMediaProtocol.active(it)==source}.getOrDefault(false)}==true
+    fun currentSource()=bus?.let {runCatching {OemMediaProtocol.active(it)}.getOrNull()}
+    fun permits(source:PhoneMusicSource)=currentSource()==source
     fun stop(){generation++;bus=null;receive=null;val old=connection;connection=null;if(old!=null)runCatching {context.unbindService(old)}}
 }

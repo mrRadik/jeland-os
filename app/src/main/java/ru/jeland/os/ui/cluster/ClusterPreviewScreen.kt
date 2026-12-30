@@ -48,19 +48,28 @@ import ru.jeland.os.core.*
 import ru.jeland.os.localization.LocalizedText as Text
 import ru.jeland.os.localization.localized
 import ru.jeland.os.navigation.rememberStrelkaRoadAlert
-import ru.jeland.os.navigation.comaps.CoMapsClusterSurface
+import ru.jeland.os.navigation.NavigationClusterSurface
+import ru.jeland.os.navigation.JePlayMapStatus
 import ru.jeland.os.ui.*
 import ru.jeland.os.ui.theme.*
 import java.util.Date
 
-@Composable internal fun ClusterDesignSettings(state:UiState,model:MainViewModel,onPreview:()->Unit) {
+@Composable internal fun ClusterDesignSettings(state:UiState,onPreview:()->Unit) {
+    Panel(Modifier.fillMaxWidth().testTag("cluster-settings")) {
+        Row(Modifier.fillMaxWidth().padding(20.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)){SectionTitle("Оформление приборной панели",state.preferences.clusterDesign.title)}
+            Control("Настроить",Modifier.testTag("open-cluster-preview"),onClick=onPreview)
+        }
+    }
+}
+
+@Composable internal fun ClusterTools(state:UiState,model:MainViewModel) {
     val projection=model.dependencies.clusterProjection
     val selfTest by projection.selfTest.collectAsStateWithLifecycle()
     val output by projection.applied.collectAsStateWithLifecycle()
-    Panel(Modifier.fillMaxWidth().testTag("cluster-settings")) {
+    var guide by rememberSaveable {mutableStateOf(false)}
+    Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().padding(22.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f)){SectionTitle("Приборная панель",state.preferences.clusterDesign.title)}
-            Control("Настроить",Modifier.testTag("open-cluster-preview"),onClick=onPreview)
             Control("Диагностика ПП",Modifier.testTag("open-cluster-diagnostics")) {
                 val now=SystemClock.elapsedRealtime()
                 val health=state.car.clusterNativeFeedHealth(now)
@@ -69,13 +78,15 @@ import java.util.Date
                     state.car.clusterTelemetry.interruptedAtMillis==null&&panel.canProjectSelfTest())
                 projection.startSelfTest(parked)
             }
+            Control("Значки приборной панели",Modifier.testTag("open-cluster-indicator-guide")){guide=true}
         }
     }
+    if(guide)ClusterIndicatorGuide {guide=false}
     selfTest?.let {request->
         Dialog(onDismissRequest=projection::cancelSelfTest,properties=DialogProperties(usePlatformDefaultWidth=false)) {
             val design=(output?.design?:state.preferences.clusterDesign).takeUnless {it==ClusterDesign.ORIGINAL}?:ClusterDesign.CLASSIC
             ClusterSelfTestArtwork(request,design,state.dark,output?.accent?:state.preferences.clusterAccent,
-                Modifier.padding(12.dp).widthIn(max=1040.dp).fillMaxWidth().fillMaxHeight(.90f))
+                Modifier.padding(12.dp).widthIn(max=1040.dp).fillMaxWidth())
         }
     }
 }
@@ -196,24 +207,28 @@ import java.util.Date
 
 @Composable internal fun ClusterStage(panel:ClusterPanelState,media:MediaState,design:ClusterDesign,dark:Boolean,clock:String,model:MainViewModel,modifier:Modifier,accent:ClusterAccent,projection:Boolean=false,colorMode:ClusterColorMode=ClusterColorMode.MANUAL,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP) {
     val roadAlert=rememberStrelkaRoadAlert(model.dependencies.navigation.roadAlerts)
+    val selected by model.dependencies.navigation.carPlay.selected.collectAsStateWithLifecycle()
+    val carPlayStatus by model.dependencies.navigation.carPlay.status.collectAsStateWithLifecycle()
+    val carPlayMap=selected&&carPlayStatus==JePlayMapStatus.STREAMING&&navigationMode==ClusterNavigationMode.MAP
+    val visiblePanel=if(carPlayMap)panel.copy(navigation=null)else panel
     val resolvedAccent=if(colorMode==ClusterColorMode.DRIVE_MODE)panel.driveMode?.accent?:accent else accent
     BoxWithConstraints(modifier.clip(RoundedCornerShape(8.dp)).background(Jeland.colors.background).testTag("cluster-stage")) {
         if(design==ClusterDesign.NAVIGATION&&navigationMode==ClusterNavigationMode.MAP) {
-            CoMapsClusterSurface(model.dependencies.navigation,dark,
+            NavigationClusterSurface(model.dependencies.navigation,dark,
                 Modifier.offset(x=maxWidth*(25f/2048f),y=maxHeight*(77f/768f))
                     .width(maxWidth*(1998f/2048f)).height(maxHeight*(673f/768f)),
-                panel.activeNavigation!=null,mapFirst=true,projection=projection)
+                visiblePanel.activeNavigation!=null,mapFirst=true,projection=projection)
         }
-        ClusterArtwork(panel,design,dark,clock,Modifier.matchParentSize(),accent=resolvedAccent,
+        ClusterArtwork(visiblePanel,design,dark,clock,Modifier.matchParentSize(),accent=resolvedAccent,
             startupAt=if(projection)model.dependencies.clusterProjection.openedAtMillis else null,roadAlert=roadAlert,navigationMode=navigationMode,
-            onRoadAlertShown=model.dependencies.navigation.roadAlerts::alertShown) {
-            clusterMapBounds(design,panel.activeNavigation!=null)?.takeIf {navigationMode==ClusterNavigationMode.MAP}?.let {bounds->
+            onRoadAlertShown=model.dependencies.navigation.roadAlerts::alertShown,carPlayMap=carPlayMap) {
+            clusterMapBounds(design,visiblePanel.activeNavigation!=null)?.takeIf {navigationMode==ClusterNavigationMode.MAP}?.let {bounds->
                 Box(Modifier.offset(x=maxWidth*((bounds.left+2f)/2048f),y=maxHeight*(bounds.top/768f))
                         .width(maxWidth*((bounds.width-4f)/2048f)).height(maxHeight*((bounds.height-2f)/768f))
                         .clip(RoundedCornerShape(bottomStart=maxWidth*(16f/2048f),bottomEnd=maxWidth*(16f/2048f)))
                         .testTag("cluster-minimap")) {
-                    CoMapsClusterSurface(model.dependencies.navigation,dark,Modifier.matchParentSize(),
-                        panel.activeNavigation!=null,projection=projection,compact=true)
+                    NavigationClusterSurface(model.dependencies.navigation,dark,Modifier.matchParentSize(),
+                        visiblePanel.activeNavigation!=null,projection=projection,compact=true)
                 }
             }
             if(!clusterMusicCovered(panel,design))ClusterMusicOverlay(media,design,dark,resolvedAccent)
@@ -221,7 +236,7 @@ import java.util.Date
     }
 }
 
-@Composable internal fun ClusterArtwork(panel:ClusterPanelState,design:ClusterDesign,dark:Boolean,clock:String,modifier:Modifier=Modifier,miniature:Boolean=false,accent:ClusterAccent=ClusterAccent.CYAN,startupAt:Long?=null,roadAlert:RoadAlert?=null,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP,onRoadAlertShown:(RoadAlert)->Unit={},content:@Composable BoxWithConstraintsScope.()->Unit={}) {
+@Composable internal fun ClusterArtwork(panel:ClusterPanelState,design:ClusterDesign,dark:Boolean,clock:String,modifier:Modifier=Modifier,miniature:Boolean=false,accent:ClusterAccent=ClusterAccent.CYAN,startupAt:Long?=null,roadAlert:RoadAlert?=null,navigationMode:ClusterNavigationMode=ClusterNavigationMode.MAP,onRoadAlertShown:(RoadAlert)->Unit={},carPlayMap:Boolean=false,content:@Composable BoxWithConstraintsScope.()->Unit={}) {
     val resources=LocalContext.current.resources
     val renderer=remember(resources) {ClusterRenderer(resources)}
     DisposableEffect(renderer){onDispose {renderer.close()}}
@@ -259,7 +274,7 @@ import java.util.Date
             native.save();native.scale(size.width/1920f,size.height/720f)
             renderer.draw(native,panel,design,dark,clock,labels,if(panel.speed==null)null else speed,if(panel.rpm==null)null else rpm,miniature,accent,beltVisible,
                 startupElapsed?.takeIf {panel.connection==ClusterConnection.LIVE}?.let {ClusterStartupSweep.sample(it,speed,rpm)},
-                includeMessage=false,roadAlert=if(miniature)null else roadAlert,navigationMode=navigationMode)
+                includeMessage=false,roadAlert=if(miniature)null else roadAlert,navigationMode=navigationMode,carPlayMap=carPlayMap)
             native.restore()
         }
     }

@@ -27,16 +27,18 @@ object OemMediaProtocol {
         @Suppress("DEPRECATION") return b.getParcelable<Parcelable>(key) as? T
     }
     fun item(bus:IVDBus,source:PhoneMusicSource):VDMediaInfo? {
-        val b=Bundle().apply {putParcelable("info",VDMediaItem(source.oemId))}
-        return value<VDMediaItem>(bus.get(VDEvent(INFO,b)),INFO,"info")?.takeIf {it.mediaType==source.oemId}?.mediaInfo
+        val sourceId=source.oemId?:return null
+        val b=Bundle().apply {putParcelable("info",VDMediaItem(sourceId))}
+        return value<VDMediaItem>(bus.get(VDEvent(INFO,b)),INFO,"info")?.takeIf {it.mediaType==sourceId}?.mediaInfo
     }
     fun usbSample(bus:IVDBus,source:PhoneMusicSource,now:Long):PhoneMusicSample {
         require(source==PhoneMusicSource.USB0||source==PhoneMusicSource.USB1)
+        val sourceId=checkNotNull(source.oemId)
         val item=item(bus,source)
-        val ps=VDMediaPlay().apply {putMediaType(source.oemId)}
-        val ts=VDMediaPlayTime().apply {putMediaType(source.oemId)}
-        val status=value<VDMediaPlay>(bus.get(VDMediaPlay.createEvent(STATUS,ps)),STATUS,"status")?.takeIf {it.mediaType==source.oemId}
-        val time=value<VDMediaPlayTime>(bus.get(VDMediaPlayTime.createEvent(TIME,ts)),TIME,"value")?.takeIf {it.mediaType==source.oemId}
+        val ps=VDMediaPlay().apply {putMediaType(sourceId)}
+        val ts=VDMediaPlayTime().apply {putMediaType(sourceId)}
+        val status=value<VDMediaPlay>(bus.get(VDMediaPlay.createEvent(STATUS,ps)),STATUS,"status")?.takeIf {it.mediaType==sourceId}
+        val time=value<VDMediaPlayTime>(bus.get(VDMediaPlayTime.createEvent(TIME,ts)),TIME,"value")?.takeIf {it.mediaType==sourceId}
         val title=item?.title?.takeIf {it.isNotBlank()}
         return PhoneMusicSample(title!=null,title?.let {Track(it.take(250),item.artist?.take(250)?:"",LiveMediaPolicy.milliseconds(time?.duration?.toLong()?:-1)?:0)},
             when(status?.playStatus){1->3;2->2;3->1;else->-1},LiveMediaPolicy.milliseconds(time?.position?.toLong()?:-1),now,currentId=item?.fileUrl)

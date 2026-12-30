@@ -6,6 +6,29 @@ import ru.jeland.os.core.*
 import ru.jeland.os.core.automation.*
 
 class AutomationEngineStartGateTest {
+    @Test fun restartConfirmedByRegularPollWithoutReplayingOnReconnect() {
+        val store=MemorySettingsStore()
+        val gate=AutomationEngineStartGate(store)
+        fun sample(engine:Int, at:Long) = gate.sample(engine,engine*4,at,at,wallMillis=10000+at)
+        assertNull(sample(1,0))
+        val first=sample(1,1700)
+        assertNotNull(first)
+        assertNull(sample(0,3000))
+        assertNull(sample(0,3000))
+        assertEquals(first,gate.cycleId)
+        assertNull(sample(0,8000))
+        assertNull(gate.cycleId)
+        assertNull(sample(1,9000))
+        val second=sample(1,14000)
+        assertNotNull(second)
+        assertNotEquals(first,second)
+        assertEquals(6000L,gate.engineOffMillis(24000))
+        val restored=AutomationEngineStartGate(store)
+        assertNull(restored.sample(1,4,15000,15000))
+        assertNull(restored.sample(1,4,20000,20000))
+        assertEquals(second,restored.cycleId)
+    }
+
     @Test fun accessoryAwakeAndMissingDataNeverStartHeaters() {
         val gate=AutomationEngineStartGate(MemorySettingsStore())
         for(i in 0..10){assertNull(gate.sample(0,1,i*5000L,i*5000L));assertNull(gate.sample(null,4,i*5000L,i*5000L))}
@@ -24,6 +47,25 @@ class AutomationEngineStartGateTest {
         gate.sample(0,4,15000,15000);gate.sample(0,4,20000,20000)
         assertNull(gate.sample(1,4,25000,25000))
         assertEquals(id,AutomationEngineStartGate(store).cycleId)
+    }
+    @Test fun headUnitRebootRearmsWithoutUsingAnOldParkingDuration() {
+        val store=MemorySettingsStore()
+        store.put("automation.engineStart.stoppedAt","1000")
+        val before=AutomationEngineStartGate(store)
+        before.boot("12")
+        before.sample(1,4,0,0,wallMillis=2000)
+        val first=before.sample(1,4,1000,1000,wallMillis=3000)
+        assertNotNull(first)
+        AutomationEngineStartGate(store).apply {boot("12");assertEquals(first,cycleId)}
+
+        val rebooted=AutomationEngineStartGate(store)
+        rebooted.boot("13")
+        assertNull(rebooted.cycleId)
+        assertNull(rebooted.sample(1,4,0,0,wallMillis=10000))
+        val next=rebooted.sample(1,4,1000,1000,wallMillis=11000)
+        assertNotNull(next)
+        assertNotEquals(first,next)
+        assertNull(rebooted.engineOffMillis(11000))
     }
     @Test fun confirmedEngineAndIgnitionOffOrRealSleepRearm() {
         val gate=AutomationEngineStartGate(MemorySettingsStore())

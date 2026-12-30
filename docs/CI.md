@@ -30,15 +30,24 @@ CI не имеет доступа к ГУ или ключу подписи и н
 
 ## Сборка Windows-установщика
 
-На компьютере разработчика нужны Python 3.12+, готовый подписанный APK,
-оригинальный RuVoice 1.1.1, Platform Tools для Windows и `aapt` из Android SDK.
+Новые подписанные APK Jeland OS для тестов и релизов упаковывайте в стандартный
+Windows-установщик. Для установки отдельного APK в уже распакованном комплекте
+используйте пункт 6 или перетащите файл на `START.cmd`.
+
+Для сборки нужны Python 3.12+, подписанный APK Jeland OS, Platform Tools для
+Windows и `aapt` из Android SDK. Параметры `--jeplay` и `--jeplay-sha256` добавляют
+официальный APK JePlay (`ru.jeplay.app`) с авторизацией CarPlay. Используйте
+версию 0.2.21.100 или новее с [сайта JePlay](https://jeplay.ru/) и её контрольную
+сумму из [SHA256SUMS.txt](https://jeplay.ru/download/SHA256SUMS.txt).
+Если APK нет в архиве, пункт 4 предложит выбрать файл.
 
 ```powershell
-python tools/windows-installer/make_bundle.py --apk JelandOS-<версия>.apk --voice ruvoice-tts-1.1.1.apk --aapt <SDK>/build-tools/35.0.0/aapt.exe --adb-dir <SDK>/platform-tools --output <новая-папка>
+python tools/windows-installer/make_bundle.py --apk JelandOS-<версия>.apk --jeplay JePlay-<версия>.apk --jeplay-sha256 <SHA256_официальной_сборки> --aapt <SDK>/build-tools/35.0.0/aapt.exe --adb-dir <SDK>/platform-tools --output <новая-папка>
 ```
 
 Скрипт проверяет состав APK, формирует контрольные суммы, лицензии и инструкцию
-и создаёт ZIP. На ГУ он ничего не запускает. В Releases архив публикуется под
+и создаёт ZIP. RuVoice 1.1.1 можно включить параметром `--voice` для комплекта
+с некоммерческим использованием. В Releases архив публикуется под
 именем `JelandOS-Windows-Installer.zip`, чтобы ссылка на latest оставалась постоянной.
 Исходники установщика находятся в `tools/windows-installer`; большие APK и ZIP
 хранятся только в Assets релизов.

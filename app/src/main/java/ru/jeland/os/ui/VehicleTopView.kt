@@ -188,13 +188,13 @@ import kotlin.math.sin
         }
     }
 }
-@Composable internal fun VehicleFuelIndicator(fuel:FuelState,modifier:Modifier,expanded:Boolean=false,wide:Boolean=false,gauge:Boolean=false,onClick:()->Unit) {
+@Composable internal fun VehicleFuelIndicator(fuel:FuelState,modifier:Modifier,expanded:Boolean=false,wide:Boolean=false,gauge:Boolean=false,stretchGauge:Boolean=false,onClick:()->Unit) {
     val c=Jeland.colors
     val fuelColor=if(fuel.low)c.critical else c.warm
     if(gauge) {
         VehicleSideGauge("Топливо",JIcons.Fuel,fuel.displayLiters?.let {"${if(fuel.estimated)"≈ "else""}$it л"}?:"— л",
             fuel.validLiters?.div(FuelState.CAPACITY)?.toFloat(),fuel.litersToFull?.let {"До полного\n$it л"}?:"Нет данных",
-            fuelColor,modifier.testTag("fuel-widget"),onClick=onClick)
+            fuelColor,modifier.testTag("fuel-widget"),onClick=onClick,stretchScaleTag="fuel-gauge-scale".takeIf {stretchGauge})
         return
     }
     if(wide) {

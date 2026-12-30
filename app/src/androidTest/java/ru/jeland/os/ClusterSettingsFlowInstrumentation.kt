@@ -12,12 +12,44 @@ import ru.jeland.os.core.*
 
 class ClusterSettingsFlowInstrumentation {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
+    @Test fun palettesCanSyncAndRestoreTheIndependentHeadUnitColor() {
+        val app=(ui.activity.application as JelandApplication).container
+        val previous=app.preferences.state.value
+        val independent=ClusterAccent.custom(0xFF9A4BDC.toInt())
+        try {
+            ui.runOnIdle {
+                app.firstRun.finish()
+                app.preferences.change(previous.copy(headUnitAccent=independent,synchronizePalettes=false,
+                    clusterDesign=ClusterDesign.CLASSIC,clusterAccent=ClusterAccent.GREEN,clusterColorMode=ClusterColorMode.MANUAL))
+            }
+            ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+            ui.onNodeWithTag("settings-tab-appearance").performScrollTo().performClick()
+            ui.onNodeWithTag("cluster-color-picker-open").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithTag("head-unit-color-open").performScrollTo().assertIsDisplayed()
+            val sync=ui.onNodeWithTag("head-unit-palette-sync")
+            sync.performScrollTo().performClick().assertIsOn()
+            ui.onNodeWithTag("head-unit-color-open").assertDoesNotExist()
+            val store=ru.jeland.os.data.AndroidSettingsStore(ui.activity)
+            val synced=ru.jeland.os.data.PersistentInterfaceRepository(store).state.value
+            assertTrue(synced.synchronizePalettes)
+            assertEquals(independent,synced.headUnitAccent)
+            assertEquals(ClusterAccent.GREEN,synced.clusterAccent)
+            sync.performClick().assertIsOff()
+            ui.onNodeWithTag("head-unit-color-open").performScrollTo().performClick()
+            ui.onNodeWithTag("head-unit-color-hex").assertTextContains("9A4BDC")
+            ui.onNodeWithText("Отмена").performClick()
+            ui.onNodeWithTag("head-unit-color-reset").performScrollTo().performClick()
+            assertNull(app.preferences.state.value.headUnitAccent)
+            assertEquals(ClusterAccent.GREEN,app.preferences.state.value.clusterAccent)
+        }finally {ui.runOnIdle {app.preferences.change(previous)}}
+    }
     @Test fun compactSummaryOpensPreviewThenDesignThenColorAndHidesExtrasForStock() {
         val app=(ui.activity.application as JelandApplication).container
         val previous=app.preferences.state.value
         try {
             ui.runOnIdle {app.firstRun.finish();app.preferences.change(previous.copy(clusterDesign=ClusterDesign.CLASSIC,clusterColorMode=ClusterColorMode.MANUAL))}
             ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+            ui.onNodeWithTag("settings-tab-cluster").performScrollTo().performClick()
             ui.onNodeWithTag("cluster-settings").performScrollTo().assertIsDisplayed()
             ui.onNodeWithTag("cluster-design-classic").assertDoesNotExist()
             ui.onNodeWithTag("cluster-color-picker-open").assertDoesNotExist()

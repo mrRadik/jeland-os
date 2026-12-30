@@ -74,7 +74,8 @@ import kotlin.math.roundToInt
                 }
                 Control("Отмена",Modifier.weight(1f).height(48.dp).testTag("free-cancel")){cancel()}
                 Control("Сохранить",Modifier.weight(1.2f).height(48.dp).testTag("free-save"),selected=true){
-                    model.dependencies.preferences.change(s.preferences.copy(freeLayout=layout));cancel()
+                    val preferences=model.dependencies.preferences
+                    preferences.change(preferences.state.value.copy(freeLayout=layout));cancel()
                 }
             }else {
                 Text("Мой экран",Modifier.weight(1f),color=c.text,fontSize=Jeland.type.body)
@@ -248,8 +249,8 @@ import kotlin.math.roundToInt
         DashboardWidgetKind.MUSIC->MediaWidget(s.media,model,Modifier.fillMaxSize(),compact=!large,expanded=large)
         DashboardWidgetKind.NAVIGATION->ru.jeland.os.navigation.OfflineNavigationWidget(model.dependencies.navigation,s.dark,Modifier.fillMaxSize(),framed=false){navigate("navigation")}
         DashboardWidgetKind.VEHICLE->VehicleTopView(s.vehicle,Modifier.fillMaxSize().padding(6.dp),showTires=true,portrait=f.rows>f.columns,onVehicle={show(Popup.VEHICLE)},onTire={show(Popup.tire(it))})
-        DashboardWidgetKind.FUEL->Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){VehicleFuelIndicator(s.vehicle.fuel,if(compact)Modifier else Modifier.fillMaxSize().padding(12.dp),gauge=!compact){show(Popup.FUEL)}}
-        DashboardWidgetKind.BATTERY->Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){BatteryIndicator(s.vehicle.battery,if(compact)Modifier else Modifier.fillMaxSize().padding(12.dp),gauge=!compact){show(Popup.BATTERY)}}
+        DashboardWidgetKind.FUEL->VehicleFuelIndicator(s.vehicle.fuel,Modifier.fillMaxSize(),gauge=true,stretchGauge=true){show(Popup.FUEL)}
+        DashboardWidgetKind.BATTERY->BatteryIndicator(s.vehicle.battery,Modifier.fillMaxSize(),gauge=true,stretchGauge=true){show(Popup.BATTERY)}
         DashboardWidgetKind.ACTIONS->QuickActions(s,model,Modifier.fillMaxSize(),show,navigate,columns=tileColumns)
         DashboardWidgetKind.FAVORITES->FavoriteAppsWidget(s.apps,model,Modifier.fillMaxSize(),compact=!large,columns=tileColumns){show(Popup.APPS)}
         DashboardWidgetKind.HERO->BoxWithConstraints(Modifier.fillMaxSize()){JelandHero(s,maxHeight,{model.openWeather()},{show(Popup.FUEL)})}

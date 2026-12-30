@@ -30,6 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Popup as WindowPopup
+import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -66,6 +68,21 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
 @Composable fun JelandApp(model:MainViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val setup by model.dependencies.firstRun.state.collectAsStateWithLifecycle()
+    val clusterOutput by model.dependencies.clusterProjection.applied.collectAsStateWithLifecycle()
+    val prefs=state.preferences
+    val colorMode=clusterOutput?.colorMode?:prefs.clusterColorMode
+    val clusterAccent=clusterOutput?.accent?:prefs.clusterAccent
+    val driveMode=if(prefs.synchronizePalettes&&colorMode==ClusterColorMode.DRIVE_MODE) {
+        val car=state.car
+        val mode by produceState(ClusterDriveMode.read(car,android.os.SystemClock.elapsedRealtime()),car) {
+            while(true) {
+                value=ClusterDriveMode.read(car,android.os.SystemClock.elapsedRealtime())
+                delay(500)
+            }
+        }
+        mode
+    }else null
+    val accent=if(prefs.synchronizePalettes)driveMode?.accent?:clusterAccent else prefs.headUnitAccent
     val owner=LocalLifecycleOwner.current
     DisposableEffect(owner,model) {
         val observer=LifecycleEventObserver {_,event->when(event){Lifecycle.Event.ON_RESUME->model.resume();Lifecycle.Event.ON_PAUSE->model.pause();else->Unit}}
@@ -78,7 +95,7 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
         val scale=(maxWidth.value/1000f).coerceIn(.65f,1.8f)
         CompositionLocalProvider(LocalDensity provides Density(original.density*scale,original.fontScale)) {
             ru.jeland.os.localization.AppLocalization(setup.language.tag) {
-                JelandTheme(state.dark,state.preferences.style) {
+                JelandTheme(state.dark,prefs.style,accent) {
                     if(setup.complete) {
                         JelandScaffold(state,model)
                         WhatsNewHost(model.dependencies.updateNews)
@@ -91,6 +108,14 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
 @Composable fun JelandScaffold(state:UiState,model:MainViewModel) {
     val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState()
     val route=entry?.destination?.route?:"home"
+    val avatar=model.dependencies.assistantAvatar
+    DisposableEffect(nav,avatar) {
+        val listener=androidx.navigation.NavController.OnDestinationChangedListener {_,destination,_->
+            avatar.setSettingsOpen(destination.route=="settings"||destination.route=="cluster")
+        }
+        nav.addOnDestinationChangedListener(listener)
+        onDispose {nav.removeOnDestinationChangedListener(listener);avatar.setSettingsOpen(false)}
+    }
     var popupName by rememberSaveable {mutableStateOf<String?>(null)}
     val popup=popupName?.let(Popup::valueOf)
     val show:(Popup)->Unit={if(it!=Popup.DEBUG||ru.jeland.os.BuildConfig.DEMO_FEATURES)popupName=if(popupName==it.name)null else it.name}
@@ -130,7 +155,7 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
                     enterTransition={EnterTransition.None},exitTransition={ExitTransition.None}) {
                     page("home"){HomeScreen(state,model,show,navigate)}
                     page("music"){MusicScreen(state,model)}
-                    page("navigation"){NavigationScreen(state,model,mapVisible=popup==null&&message==null&&!vehicleNotices.visible){navigate("settings")}}
+                    page("navigation"){NavigationScreen(state,model,mapVisible=popup==null)}
                     page("car"){VehicleScreen(state,model,show)}
                     page("trips"){TripsScreen(model.dependencies.trips,state.car.demo,model.dependencies::setTripAutoStart)}
                     page("apps"){AppsScreen(state,model)}
@@ -176,13 +201,24 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
                     }
                 }
             }
-            Column(Modifier.align(Alignment.TopCenter).padding(start=Jeland.railWidth+24.dp,end=24.dp,top=Jeland.headerHeight+14.dp),
-                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                VehicleEventNotifications(vehicleNotices,!state.car.demo)
-                LowFuelNotification(state.vehicle.fuel)
-                if(message!=null)Panel(Modifier.clickable {model.clearMessage()}.testTag("ui-message")) {
-                    Label(message!!,Modifier.padding(18.dp),small=true)
+            Box(Modifier.align(Alignment.TopCenter)
+                .padding(start=Jeland.railWidth+24.dp,end=24.dp,top=Jeland.headerHeight+14.dp).fillMaxWidth(),
+                contentAlignment=Alignment.TopCenter) {
+                val notices: @Composable () -> Unit = {
+                    Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        VehicleEventNotifications(vehicleNotices,!state.car.demo)
+                        LowFuelNotification(state.vehicle.fuel)
+                        if(message!=null)Panel(Modifier.clickable {model.clearMessage()}.testTag("ui-message")) {
+                            Label(message!!,Modifier.padding(18.dp),small=true)
+                        }
+                    }
                 }
+                // The embedded CarPlay SurfaceView sits above the activity window on Android 11.
+                if(route=="navigation")WindowPopup(
+                    alignment=Alignment.TopCenter,
+                    properties=PopupProperties(focusable=false,dismissOnBackPress=false,dismissOnClickOutside=false),
+                    content=notices
+                )else notices()
             }
         }
         ClimateBottomBar(state,model,show)
@@ -205,9 +241,9 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
                 Modifier.size(25.dp),tint=radioIndicatorColor(c.heroText,connection.mobileLevel!=null))
             HeroOutlinedText(connection.networkType?:if(connection.cellular)"Моб."else"—",color=radioIndicatorColor(c.heroText,connection.cellular),fontSize=Jeland.type.footnote,modifier=Modifier.testTag("mobile-network-type"),outlined=overHero)
         }
-        WifiStatusIcon(connection)
-        Icon(JIcons.Bluetooth,contentDescription=when {connection.bluetoothEnabled==null->"Bluetooth: нет данных";connection.bluetoothEnabled==false->"Bluetooth выключен";connection.bluetoothConnected==true->"Bluetooth: телефон подключён";connection.bluetoothConnected==false->"Bluetooth: нет подключения";else->"Bluetooth включён, подключение неизвестно"},
-            modifier=Modifier.size(24.dp).testTag("bluetooth-indicator"),tint=when {connection.bluetoothConnected==true->c.heroText;connection.bluetoothEnabled==true->c.heroText.copy(alpha=.6f);else->radioIndicatorColor(c.heroText,false)})
+        if(connection.wifi)WifiStatusIcon(connection)
+        if(connection.bluetoothConnected==true)Icon(JIcons.Bluetooth,"Bluetooth: телефон подключён",
+            Modifier.size(24.dp).testTag("bluetooth-indicator"),tint=c.heroText)
         if(showTime)HeroOutlinedText(now.format(DateTimeFormatter.ofPattern("HH:mm")),fontSize=Jeland.type.clockSmall,outlined=overHero)
     }
 }
@@ -253,10 +289,9 @@ private fun NavGraphBuilder.page(route:String,content:@Composable (NavBackStackE
     }
 }
 @Composable private fun WifiStatusIcon(connection:ConnectivityState) {
-    val c=Jeland.colors
-    val icon=if(!connection.wifi)JIcons.WifiOff else when(connection.wifiLevel){0,1->JIcons.Wifi1;2->JIcons.Wifi2;3->JIcons.Wifi3;else->JIcons.Wifi4}
-    Icon(icon,when{!connection.available->"Состояние Wi-Fi недоступно";connection.wifi->"Wi-Fi подключён, уровень ${connection.wifiLevel?:"неизвестен"}";connection.wifiEnabled==false->"Wi-Fi выключен";else->"Wi-Fi не подключён"},
-        Modifier.size(27.dp).testTag("wifi-indicator"),tint=radioIndicatorColor(c.heroText,connection.wifi))
+    val icon=when(connection.wifiLevel){0,1->JIcons.Wifi1;2->JIcons.Wifi2;3->JIcons.Wifi3;else->JIcons.Wifi4}
+    Icon(icon,"Wi-Fi подключён, уровень ${connection.wifiLevel?:"неизвестен"}",
+        Modifier.size(27.dp).testTag("wifi-indicator"),tint=Jeland.colors.heroText)
 }
 @Composable private fun Temperature(driver:Boolean,model:MainViewModel,onClick:()->Unit) {
     val tag=if(driver)"driver"else"passenger"

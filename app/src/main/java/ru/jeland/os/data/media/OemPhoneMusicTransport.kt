@@ -19,14 +19,52 @@ class OemPhoneMusicTransport(context:Context,private val log:(String)->Unit):Pho
     private val worker=Executors.newSingleThreadExecutor()
     private val reading=AtomicBoolean(false)
     private val sources=OemSourceMonitor(this.context,log)
+    private val jePlay=JePlayMediaSession(this.context)
+    private val readingJePlay=AtomicBoolean(false)
+    private var watchEpoch=0
+    private var onSource:((PhoneMusicSource?)->Unit)?=null
+    private var oemSource:PhoneMusicSource?=null
+    private var jePlaySnapshot:JePlayMediaSession.Snapshot?=null
     @Volatile private var usb:IBinder?=null
     @Volatile private var playlist:List<MediaQueueItem> = emptyList()
     private var playlistAt=0L
     private var coverKey:String?=null
     private var cover:MediaArtwork?=null
     private var coverAt=0L
-    override fun watchSource(receive:(PhoneMusicSource?)->Unit)=sources.start(receive)
-    override fun stopWatching()=sources.stop()
+    override fun watchSource(receive:(PhoneMusicSource?)->Unit) {
+        stopWatching()
+        val token=watchEpoch
+        onSource=receive
+        if (!ru.jeland.os.BuildConfig.JEPLAY_MOCK) sources.start {next->
+            if(token==watchEpoch){oemSource=next;publishSource()}
+        }
+        refreshJePlay()
+    }
+    override fun stopWatching() {
+        watchEpoch++
+        onSource=null
+        oemSource=null
+        jePlaySnapshot=null
+        sources.stop()
+    }
+
+    private fun publishSource() {
+        val next=LiveMediaPolicy.source(oemSource,jePlaySnapshot!=null)
+        onSource?.invoke(next)
+        if(next==PhoneMusicSource.JEPLAY&&source==next)jePlaySnapshot?.let {delivered(epoch,it.sample)}
+    }
+
+    private fun refreshJePlay() {
+        if(onSource==null||!readingJePlay.compareAndSet(false,true))return
+        val token=watchEpoch
+        worker.execute {
+            val snapshot=jePlay.read()
+            main.post {
+                readingJePlay.set(false)
+                if(token==watchEpoch){jePlaySnapshot=snapshot;publishSource()}
+            }
+        }
+    }
     @Volatile private var epoch=0
     @Volatile private var source=PhoneMusicSource.BLUETOOTH
     @Volatile private var bt:IVDBus?=null
@@ -42,7 +80,9 @@ class OemPhoneMusicTransport(context:Context,private val log:(String)->Unit):Pho
         receive?.invoke(sample)
     }}}
     override fun start(source:PhoneMusicSource,receive:(PhoneMusicSample)->Unit) {
+        check(!ru.jeland.os.BuildConfig.JEPLAY_MOCK || source == PhoneMusicSource.JEPLAY)
         stop();this.source=source;this.receive=receive;val token=epoch
+        if(source==PhoneMusicSource.JEPLAY){jePlaySnapshot?.let {delivered(token,it.sample)};return}
         if(source==PhoneMusicSource.USB0||source==PhoneMusicSource.USB1){connectUsb(token);return}
         if(source==PhoneMusicSource.CARPLAY)connectBrowser(token)
         val component=if(source==PhoneMusicSource.BLUETOOTH)ComponentName(BtProtocol.PACKAGE,BtProtocol.SERVICE)
@@ -99,7 +139,9 @@ class OemPhoneMusicTransport(context:Context,private val log:(String)->Unit):Pho
     }
     override fun refresh() {
         sources.refresh()
+        refreshJePlay()
         val token=epoch
+        if(source==PhoneMusicSource.JEPLAY)return
         if(source==PhoneMusicSource.USB0||source==PhoneMusicSource.USB1){refreshUsb(token);return}
         if(source==PhoneMusicSource.CARPLAY) {
             val current=controller?:return
@@ -142,8 +184,16 @@ class OemPhoneMusicTransport(context:Context,private val log:(String)->Unit):Pho
     override fun send(action:Int,permit:()->Boolean,complete:(String?)->Unit) {
         require(LiveMediaPolicy.validAction(action))
         val token=epoch;val target=source;val oldBt=bt;val oldCls=cls
+        val jePlayToken=jePlaySnapshot?.token
         worker.execute {
             val error=runCatching {
+                if(target==PhoneMusicSource.JEPLAY) {
+                    check(token==epoch&&permit()){ "Media authorization expired" }
+                    jePlay.send(checkNotNull(jePlayToken),action) {
+                        token==epoch&&permit()&&LiveMediaPolicy.source(sources.currentSource(),true)==target
+                    }
+                    return@runCatching
+                }
                 check(token==epoch&&permit()&&sources.permits(target)){"Media authorization expired"}
                 log("MEDIA_REQUEST source=${target.title} action=$action")
                 if(target==PhoneMusicSource.USB0||target==PhoneMusicSource.USB1){

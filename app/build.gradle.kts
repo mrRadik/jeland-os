@@ -6,6 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
 }
+val jePlayMock = providers.gradleProperty("jePlayMock").orNull == "true"
+if (jePlayMock) layout.buildDirectory.set(rootProject.layout.buildDirectory.dir("jePlayMockClient"))
 android {
     val releaseProperties=Properties()
     val releasePropertiesFile=rootProject.file(".local/signing/keystore.properties")
@@ -22,8 +24,8 @@ android {
         applicationId = "ru.jeland.os"
         minSdk = 30
         targetSdk = 35
-        versionCode = 151
-        versionName = "1.4.4"
+        versionCode = 157
+        versionName = "1.4.10"
         providers.gradleProperty("releaseVersionCode").orNull?.let { versionCode = it.toInt().also { code -> require(code > 0) } }
         providers.gradleProperty("releaseVersionName").orNull?.let { versionName = it }
         // Native ARM64 on the HU, native x86_64 in BlueStacks (no ARM GL bridge).
@@ -35,18 +37,22 @@ android {
     buildTypes {
         getByName("debug") {
             buildConfigField("boolean", "DEMO_FEATURES", "true")
-            buildConfigField("boolean", "LOCAL_DEMO", providers.gradleProperty("localDemo").getOrElse("false"))
+            buildConfigField("boolean", "JEPLAY_MOCK", jePlayMock.toString())
+            buildConfigField("boolean", "LOCAL_DEMO", (jePlayMock || providers.gradleProperty("localDemo").orNull == "true").toString())
+            if (jePlayMock) applicationIdSuffix = ".jeplaytest"
             // Explicit local build can replace our release in the emulator without losing its maps.
-            if(providers.gradleProperty("localDemo").getOrElse("false")=="true"&&releaseProperties.isNotEmpty()) {
+            if(!jePlayMock&&providers.gradleProperty("localDemo").getOrElse("false")=="true"&&releaseProperties.isNotEmpty()) {
                 signingConfig=signingConfigs.getByName("production")
             }
         }
         getByName("release") {
+            buildConfigField("boolean", "JEPLAY_MOCK", "false")
             buildConfigField("boolean", "DEMO_FEATURES", "false")
             buildConfigField("boolean", "LOCAL_DEMO", "false")
             if(releaseProperties.isNotEmpty())signingConfig=signingConfigs.getByName("production")
         }
     }
+    if (jePlayMock) sourceSets["debug"].manifest.srcFile("src/jePlayMock/AndroidManifest.xml")
     sourceSets["androidTest"].assets.srcDir("schemas")
     // Preserve the previous model on disk, but no longer ship it in the application.
     androidResources {

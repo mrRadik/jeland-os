@@ -23,11 +23,11 @@ class CoMapsDrivingSearchTest {
     @Test fun zoomWidensWithSpeedAndHoldsThroughThresholdJitterAndBadFixes() {
         val zoom=CoMapsDrivingZoom()
         fun fix(kmh:Double,at:Long)=zoom.update(kmh/3.6,at)
-        fix(0.0,1_000);assertEquals(18,zoom.level)
-        fix(24.0,2_000);assertEquals(18,zoom.level)
-        fix(21.0,3_000);assertEquals(18,zoom.level)
-        fix(100.0,4_000);fix(100.0,5_000);assertEquals(15,zoom.level)
-        fix(77.0,6_000);fix(Double.NaN,7_000);fix(74.0,5_500);assertEquals(15,zoom.level)
-        fix(0.0,8_000);fix(0.0,9_000);assertEquals(18,zoom.level)
+        fix(0.0,1_000);assertEquals(17,zoom.level)
+        fix(24.0,2_000);assertEquals(17,zoom.level)
+        fix(21.0,3_000);assertEquals(17,zoom.level)
+        fix(100.0,4_000);fix(100.0,5_000);assertEquals(14,zoom.level)
+        fix(77.0,6_000);fix(Double.NaN,7_000);fix(74.0,5_500);assertEquals(14,zoom.level)
+        fix(0.0,8_000);fix(0.0,9_000);assertEquals(17,zoom.level)
     }
 }

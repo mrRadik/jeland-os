@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ru.jeland.os.core.*
+import ru.jeland.os.navigation.CARPLAY_MAP_DISPLAY_NAME
 import java.lang.ref.WeakReference
 
 internal interface ClusterRoute {
@@ -42,7 +43,8 @@ class ClusterProjection internal constructor(
     private val preferences:InterfaceRepository,
     private val report:(String)->Unit,
     private val route:ClusterRoute=OemClusterRoute(app,report),
-    private val displays:()->List<Int> = {app.getSystemService(DisplayManager::class.java).displays.map {it.displayId}},
+    private val displays:()->List<Int> = {app.getSystemService(DisplayManager::class.java).displays
+        .filter {it.name!=CARPLAY_MAP_DISPLAY_NAME}.map {it.displayId}},
     private val launch:(Int)->Unit={id->
         app.startActivity(Intent(app,ClusterDisplayActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK),
@@ -191,7 +193,7 @@ class ClusterProjection internal constructor(
         }
     }
     internal fun displayAdded(id:Int) {
-        if(running&&needsRecovery&&id!=Display.DEFAULT_DISPLAY&&!recovering){
+        if(running&&needsRecovery&&id!=Display.DEFAULT_DISPLAY&&id in displays()&&!recovering){
             recoveryAttempts=0
             handler.removeCallbacks(recover);recoveryScheduled=false
             requestRecovery("display-added",150)

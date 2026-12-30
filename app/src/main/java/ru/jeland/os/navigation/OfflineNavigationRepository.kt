@@ -11,6 +11,7 @@ class OfflineNavigationRepository(context:Context):NavigationRepository,AutoClos
     val gps=AndroidGpsSource(context)
     val voice=NavigationVoice(context)
     val comaps=CoMapsRepository(context,gps,voice)
+    internal val carPlay=JePlayMapStream(context,ru.jeland.os.data.AndroidSettingsStore(context))
     override val state=comaps.state
     fun resume(){roadAlerts.resume();comaps.resume()}
     fun pause(){comaps.pause();if(!state.value.active)gps.pause()}
@@ -19,5 +20,5 @@ class OfflineNavigationRepository(context:Context):NavigationRepository,AutoClos
     override fun zoom(delta:Float)=comaps.zoom(if(delta>0)1 else -1)
     override fun nextManeuver(){} // Maneuvers advance only from actual position.
     fun stop()=comaps.stop()
-    override fun close(){comaps.close();voice.close();gps.close()}
+    override fun close(){carPlay.close();comaps.close();voice.close();gps.close()}
 }

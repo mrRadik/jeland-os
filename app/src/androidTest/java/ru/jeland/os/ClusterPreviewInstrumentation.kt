@@ -18,15 +18,16 @@ import kotlin.math.roundToInt
 
 class ClusterPreviewInstrumentation {
     @get:Rule val ui=createAndroidComposeRule<MainActivity>()
-    @Test fun clusterSelfTestShowsIconsAndSampleNotificationThenCloses() {
+    @Test fun clusterSelfTestExercisesClusterThenOpensSeparateIconGuide() {
         assumeTrue(BuildConfig.LOCAL_DEMO)
         val app=(ui.activity.application as JelandApplication).container
         ui.runOnIdle {app.firstRun.finish()}
         val before=app.clusterProjection.applied.value
         ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+        ui.onNodeWithTag("settings-tab-cluster").performScrollTo().performClick()
         ui.onNodeWithTag("open-cluster-diagnostics").performScrollTo().performClick()
-        ui.onNodeWithTag("cluster-self-test-catalog-title").assertIsDisplayed()
-        ui.onNodeWithTag("cluster-diagnostics-icons").assertIsDisplayed()
+        ui.onNodeWithTag("cluster-self-test-title").assertIsDisplayed()
+        ui.onNodeWithTag("cluster-diagnostics-icons").assertDoesNotExist()
         val panel=ui.onNodeWithTag("cluster-artwork").captureToImage().asAndroidBitmap()
         val hasPositionLamp=(84*panel.width/2048 until 144*panel.width/2048).any {x->
             (14*panel.height/768 until 74*panel.height/768).any {y->
@@ -38,13 +39,17 @@ class ClusterPreviewInstrumentation {
         val folder=File(ui.activity.getExternalFilesDir(null),"qa-cluster-self-test").apply {mkdirs()}
         File(folder,"panel-indicators.png").outputStream().use {panel.compress(Bitmap.CompressFormat.PNG,100,it)}
         ui.onNodeWithTag("cluster-indicator-diagnostics").captureToImage().asAndroidBitmap().let {image->
-            File(folder,"full-catalog.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
+            File(folder,"self-test.png").outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
         }
         ui.waitUntil(4_000){ui.onAllNodesWithTag("cluster-self-test-phase-1").fetchSemanticsNodes().isNotEmpty()}
         ui.waitUntil(5_000){ui.onAllNodesWithTag("cluster-self-test-phase-2").fetchSemanticsNodes().isNotEmpty()}
         ui.onNodeWithTag("cluster-road-alert",useUnmergedTree=true)
             .assertContentDescriptionContains("Камера 60 км/ч",substring=true)
         ui.waitUntil(3_000){ui.onAllNodesWithTag("cluster-indicator-diagnostics").fetchSemanticsNodes().isEmpty()}
+        ui.onNodeWithTag("open-cluster-indicator-guide").performClick()
+        ui.onNodeWithTag("cluster-indicator-guide").assertIsDisplayed()
+        ui.onNodeWithText("Освещение и сигналы").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Закрыть справочник").performClick()
         ui.onNodeWithTag("open-cluster-diagnostics").assertExists()
         ui.runOnIdle {assertEquals(before,app.clusterProjection.applied.value)}
     }
@@ -56,6 +61,7 @@ class ClusterPreviewInstrumentation {
         try {
             ui.runOnIdle {app.firstRun.finish();app.preferences.change(previous.copy(clusterDesign=ClusterDesign.CLASSIC))}
             ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+            ui.onNodeWithTag("settings-tab-cluster").performScrollTo().performClick()
             ui.onNodeWithTag("open-cluster-preview").performScrollTo().performClick()
             ui.onNodeWithTag("show-cluster-output").performScrollTo().assertIsDisplayed()
             ui.onNodeWithTag("restore-stock-cluster").assertIsDisplayed()
@@ -73,6 +79,7 @@ class ClusterPreviewInstrumentation {
             ui.onNodeWithTag("leave-cluster-preview").performScrollTo().performClick()
             ui.onNodeWithTag("open-cluster-preview").performScrollTo().assertIsDisplayed().performClick()
             ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+            ui.onNodeWithTag("settings-tab-cluster").performScrollTo().performClick()
             ui.onNodeWithTag("cluster-preview-page").assertDoesNotExist()
             ui.onNodeWithTag("open-cluster-preview").performScrollTo().assertIsDisplayed()
         }finally {ui.runOnIdle {app.preferences.change(previous)}}
@@ -100,6 +107,7 @@ class ClusterPreviewInstrumentation {
                 app.preferences.change(previous.copy(clusterDesign=ClusterDesign.CLASSIC,clusterNavigationMode=ClusterNavigationMode.MAP))
             }
             ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+            ui.onNodeWithTag("settings-tab-cluster").performScrollTo().performClick()
             ui.onNodeWithTag("open-cluster-preview").performScrollTo().performClick()
             for(design in listOf(ClusterDesign.CLASSIC,ClusterDesign.SPORT,ClusterDesign.NAVIGATION)) {
                 ui.onNodeWithTag("cluster-design-${design.name.lowercase()}").performScrollTo().performClick()
@@ -149,6 +157,7 @@ class ClusterPreviewInstrumentation {
         try {
             ui.runOnIdle {app.firstRun.finish();app.preferences.change(previous.copy(clusterAccent=ClusterAccent.CYAN,clusterColorMode=ClusterColorMode.MANUAL,clusterNavigationMode=ClusterNavigationMode.MAP))}
             ui.onNodeWithTag("nav-settings").performScrollTo().performClick()
+            ui.onNodeWithTag("settings-tab-cluster").performScrollTo().performClick()
             ui.onNodeWithTag("open-cluster-preview").performScrollTo().performClick()
             ui.onNodeWithTag("cluster-preview-page").assertIsDisplayed()
             for(mode in listOf(ThemeMode.DARK,ThemeMode.LIGHT))for(design in ClusterDesign.entries) {
